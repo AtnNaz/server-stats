@@ -101,7 +101,7 @@ export default {
   'con.alert.disk': '{mount} est plein à {p} %',
   'con.alert.service': 'Le service {name} a échoué',
   'con.alert.container': 'Le conteneur {name} est en mauvaise santé',
-  'con.alert.cpuHot': 'CPU chaud : {c}°C',
+  'con.alert.hot': '{name} chauffe : {c}°C',
   'con.alert.reboot': 'Un redémarrage est nécessaire pour terminer les mises à jour',
   'con.alert.updates': '{n} mises à jour en attente',
   'con.alert.down': '{name} ne répond pas',

@@ -101,7 +101,7 @@ export default {
   'con.alert.disk': '{mount} заполнен на {p}%',
   'con.alert.service': 'Служба {name} завершилась с ошибкой',
   'con.alert.container': 'Контейнер {name} неисправен',
-  'con.alert.cpuHot': 'ЦП перегрет: {c}°C',
+  'con.alert.hot': '{name}: высокая температура {c}°C',
   'con.alert.reboot': 'Для завершения обновлений нужна перезагрузка',
   'con.alert.updates': 'Ожидают установки обновлений: {n}',
   'con.alert.down': '{name} не отвечает',

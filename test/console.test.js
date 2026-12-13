@@ -4,7 +4,7 @@ import net from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderScreen, collectAlerts, diffFrames, monitorConnected, fit, fmtBytes, fmtUptime, mainInterface, graphRows } from '../src/console-view.js';
+import { renderScreen, collectAlerts, diffFrames, monitorConnected, fit, fmtBytes, fmtUptime, mainInterface, graphRows, tempLevel } from '../src/console-view.js';
 import { createConsoleFeed } from '../src/console-feed.js';
 import { createHelper } from '../bin/serverhealth-helper.js';
 import { validateRequest } from '../src/system-settings.js';
@@ -156,6 +156,30 @@ test('uyarılar: önem sırasına göre, bilinen disk sorunu uyarı vermez', () 
   const acked = sample();
   acked.snapshot.storage.devices[1].smart.acknowledged = true;
   assert.ok(!collectAlerts(acked, t).some(([, text]) => /yeniden atanmış/.test(text)));
+});
+
+test('sıcaklık: sarı/kırmızı görünen her değer uyarı da verir, panel eşikleri kullanılır', () => {
+  setLanguage('tr');
+  const data = sample();
+  data.snapshot.sensors = {
+    cpu: { package: 76, high: 80, crit: 100 },
+    groups: [
+      { name: 'İşlemci', temps: [{ label: 'Paket', value: 76, high: 80, crit: 100 }, { label: 'Çekirdek 20', value: 80, high: 80, crit: 100 }] },
+      { name: 'Anakart', temps: [{ label: 'Sistem', value: 40 }] },
+    ],
+  };
+  data.snapshot.gpu = { gpus: [{ name: 'Ornek GPU', temperature: 83, utilization: 98 }] };
+  const texts = collectAlerts(data, t).map(([, text]) => text);
+  assert.ok(texts.includes('İşlemci sıcak: 80°C'));
+  assert.ok(texts.includes('Ornek GPU sıcak: 83°C'));
+  assert.ok(!texts.some((x) => x.startsWith('Anakart')));
+  data.thresholds = { temperature: [85, 95] };
+  assert.ok(!collectAlerts(data, t).some(([, text]) => text.startsWith('Ornek GPU')));
+  data.snapshot.gpu.gpus[0].temperature = 96;
+  assert.equal(collectAlerts(data, t).find(([, text]) => text.startsWith('Ornek GPU'))[0], 'fail');
+  assert.equal(tempLevel(80, { high: 80, crit: 100 }), 'warn');
+  assert.equal(tempLevel(79, {}, [80, 90]), null);
+  assert.equal(tempLevel(90, {}, [80, 90]), 'crit');
 });
 
 test('yardımcı biçimler', () => {

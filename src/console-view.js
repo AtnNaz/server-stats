@@ -51,6 +51,17 @@ export function zoneName(ms) {
   }
 }
 
+const DEFAULT_TEMP = [80, 90];
+
+export function tempLevel(value, sensor = {}, thresholds = DEFAULT_TEMP) {
+  if (value == null) return null;
+  const crit = sensor.crit ?? thresholds[1];
+  const high = sensor.high ?? Math.min(crit - 5, thresholds[0]);
+  return value >= crit ? 'crit' : value >= high ? 'warn' : null;
+}
+
+const tempStyleOf = (level) => (level === 'crit' ? STYLE.red : level === 'warn' ? STYLE.yellow : null);
+
 export const levelStyle = (p) => (p == null ? STYLE.dim : p >= 90 ? STYLE.red : p >= 70 ? STYLE.yellow : STYLE.green);
 
 const textOf = (part) => (typeof part === 'string' ? part : part[0]);
@@ -136,8 +147,19 @@ export function collectAlerts(data, t) {
   for (const c of s.docker?.containers ?? []) {
     if (containerHealth(c) === 'unhealthy') alerts.push(['warn', t('con.alert.container', { name: c.name })]);
   }
-  const cpu = s.sensors?.cpu;
-  if (cpu?.package != null && cpu.high != null && cpu.package >= cpu.high) alerts.push(['warn', t('con.alert.cpuHot', { c: Math.round(cpu.package) })]);
+  const th = data.thresholds?.temperature ?? DEFAULT_TEMP;
+  for (const g of s.sensors?.groups ?? []) {
+    let worst = null;
+    for (const x of g.temps ?? []) {
+      const level = tempLevel(x.value, x, th);
+      if (level && (!worst || (level === 'crit' && worst.level !== 'crit') || (level === worst.level && x.value > worst.value))) worst = { level, value: x.value };
+    }
+    if (worst) alerts.push([worst.level === 'crit' ? 'fail' : 'warn', t('con.alert.hot', { name: g.name, c: Math.round(worst.value) })]);
+  }
+  for (const g of s.gpu?.gpus ?? []) {
+    const level = tempLevel(g.temperature, {}, th);
+    if (level) alerts.push([level === 'crit' ? 'fail' : 'warn', t('con.alert.hot', { name: g.name, c: Math.round(g.temperature) })]);
+  }
   if (data.updates?.rebootRequired) alerts.push(['warn', t('con.alert.reboot')]);
   if (data.updates?.pending) alerts.push(['info', t('con.alert.updates', { n: data.updates.pending })]);
   for (const m of data.uptimeDown ?? []) alerts.push(['fail', t('con.alert.down', { name: m.name ?? m.id })]);
@@ -172,7 +194,7 @@ function topLines(data, cols, t) {
     meterLine(t('con.cpu'), cpu?.usage, [
       `${t('con.load')} ${(cpu?.load ?? []).map((l) => (Number.isFinite(l) ? l.toFixed(2) : '—')).join(' ')}   `,
       cpu?.count ? `${t('con.cores', { n: cpu.count })}   ` : '',
-      temp != null ? [`${Math.round(temp)}°C`, temp >= (s.sensors?.cpu?.high ?? 90) ? STYLE.red : null] : '',
+      temp != null ? [`${Math.round(temp)}°C`, tempStyleOf(tempLevel(temp, s.sensors?.cpu ?? {}, data.thresholds?.temperature))] : '',
     ], cols),
   );
   const mem = s.system?.memory;
@@ -186,7 +208,8 @@ function topLines(data, cols, t) {
     lines.push(
       meterLine(t('con.gpu'), g.utilization, [
         g.memoryTotal ? `${t('con.vram')} ${fmtBytes(g.memoryUsed)} / ${fmtBytes(g.memoryTotal)}   ` : '',
-        g.temperature != null ? `${g.temperature}°C   ` : '',
+        g.temperature != null ? [`${g.temperature}°C`, tempStyleOf(tempLevel(g.temperature, {}, data.thresholds?.temperature))] : '',
+        g.temperature != null ? '   ' : '',
         g.powerDraw != null ? `${Math.round(g.powerDraw)} W` : '',
       ], cols),
     );
@@ -227,7 +250,7 @@ function diskRows(data, cols, t) {
       `${cell(fmtBytes(d.used), 8)} `,
       [cell(label, 10), statusStyle],
       ' ',
-      temp != null ? [`${temp}°C`, temp >= 55 ? STYLE.red : temp >= 45 ? STYLE.yellow : null] : ['—', STYLE.dim],
+      temp != null ? [`${temp}°C`, null] : ['—', STYLE.dim],
     ], cols);
   });
   return { head, rows };
@@ -451,15 +474,9 @@ function ioSection(data, width, t) {
   return [sectionTitle(t('con.ioTitle'), width), ...lines];
 }
 
-function tempStyle(v, high, crit) {
-  if (v == null) return STYLE.dim;
-  if ((crit != null && v >= crit) || v >= 90) return STYLE.red;
-  if ((high != null && v >= high) || v >= 75) return STYLE.yellow;
-  return null;
-}
-
 function sensorSection(data, width, t) {
   const groups = data.snapshot?.sensors?.groups ?? [];
+  const th = data.thresholds?.temperature ?? DEFAULT_TEMP;
   if (!groups.length) return [];
   const name = Math.max(14, Math.min(34, Math.floor(width * 0.3)));
   const lines = [sectionTitle(t('con.sensorsTitle'), width)];
@@ -467,7 +484,7 @@ function sensorSection(data, width, t) {
     const parts = [` ${cell(g.name, name)} `];
     for (const x of g.temps ?? []) {
       if (x.value == null) continue;
-      parts.push([`${x.label ? `${x.label} ` : ''}`, STYLE.dim], [`${Math.round(x.value)}°C`, tempStyle(x.value, x.high, x.crit)], '   ');
+      parts.push([`${x.label ? `${x.label} ` : ''}`, STYLE.dim], [`${Math.round(x.value)}°C`, tempStyleOf(tempLevel(x.value, x, th))], '   ');
     }
     for (const f of g.fans ?? []) parts.push([`${f.label} `, STYLE.dim], [`${f.rpm} rpm`, STYLE.cyan], '   ');
     lines.push(fit(parts, width));

@@ -101,7 +101,7 @@ export default {
   'con.alert.disk': '{mount} ist zu {p} % belegt',
   'con.alert.service': 'Dienst {name} ist ausgefallen',
   'con.alert.container': 'Container {name} ist fehlerhaft',
-  'con.alert.cpuHot': 'CPU ist heiß: {c}°C',
+  'con.alert.hot': '{name} ist heiß: {c}°C',
   'con.alert.reboot': 'Neustart erforderlich, um Updates abzuschließen',
   'con.alert.updates': '{n} Updates ausstehend',
   'con.alert.down': '{name} antwortet nicht',

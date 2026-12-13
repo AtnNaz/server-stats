@@ -731,6 +731,7 @@ async function main() {
     const options = system.settings?.console ?? {};
     return {
       lang: effective.language,
+      thresholds: effective.thresholds,
       interval: options.interval ?? 2,
       blank: options.blank ?? 15,
       hideAddresses: Boolean(options.hideAddresses),
