@@ -17,6 +17,9 @@ Environment=UV_THREADPOOL_SIZE=8
 # Arayüzden değiştirilen ayarlar burada durur.
 StateDirectory=serverhealth-panel
 StateDirectoryMode=0750
+RuntimeDirectory=serverhealth-panel
+RuntimeDirectoryMode=0750
+Environment=SERVERHEALTH_CONSOLE_SOCKET=/run/serverhealth-panel/console.sock
 # Root yardımcısına giden istek kuyruğu (root'a ait, panel yalnızca içine yazabilir).
 Environment=SERVERHEALTH_QUEUE=/var/lib/serverhealth-queue
 ReadWritePaths=-/var/lib/serverhealth-queue

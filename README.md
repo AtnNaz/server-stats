@@ -24,6 +24,7 @@ Geliştirici: [Ali Toprak Naz](https://github.com/AtnNaz) · Lisans: [PolyForm N
 - **İnternet hızı:** Ağ sayfasından tek tıkla hız testi (sunucu ile Cloudflare arasında indirme, yükleme, gecikme); isteğe bağlı 1–24 saatte bir otomatik test ve geçmiş grafiği
 - **Güncelleme önizlemesi:** Ayarlar → Güncellemeler'de bekleyen paketlerin listesi (güvenlik güncellemeleri işaretli) ve yerel modelle kısa bir özet
 - **Geçmiş:** işlemci, bellek, sıcaklık, ağ, disk ve ekran kartı değerleri dakikalık olarak 30 gün saklanır; son 24 saat, 7 gün ve 30 günlük grafikler
+- **Sunucu ekranı:** sunucuya monitör bağlıysa ekranda komut satırı görünümünde bir Node Stats özeti (işlemci, bellek, diskler, servisler, uyarılar); Ayarlar'dan açılır, varsayılan kapalıdır (bkz. [Sunucu ekranı](#sunucu-ekranı))
 - **Terminal:** sunucunun komut satırı tarayıcıda (htop, nano, sudo çalışır); seçtiğiniz kullanıcıyla açılır, varsayılan kapalıdır (bkz. [Terminal](#terminal))
 - **Dosyalar:** sunucudaki klasörlerde gezinme, dosya indirme, sürükle-bırak ile yükleme (büyük dosyalar parça parça gider), yeni klasör, yeniden adlandırma ve silme; terminalle aynı kullanıcının yetkisiyle çalışır (bkz. [Dosya gezgini](#dosya-gezgini))
 - **Görünüm:** Ayarlar → Görünüm'de açık/koyu tema, altı renk paleti (Varsayılan, Gece mavisi, OLED siyah, Kum, Orman, Yüksek kontrast), vurgu rengi ve Genel bakış'ta hangi kartların hangi sırayla görüneceği seçilir; tercihler o cihazın tarayıcısında saklanır
@@ -115,7 +116,7 @@ Elle güncellemek için `cd ~/server-stats && git pull` ile yeni sürümü indir
 ### Kaldırma
 
 ```bash
-sudo systemctl disable --now serverhealth serverhealth-query.socket serverhealth-docker.socket serverhealth-github.timer serverhealth-smart.timer serverhealth-helper.path serverhealth-helper.timer serverhealth-reboot.timer serverhealth-smarttest-short.timer serverhealth-smarttest-long.timer
+sudo systemctl disable --now serverhealth serverhealth-console serverhealth-query.socket serverhealth-docker.socket serverhealth-github.timer serverhealth-smart.timer serverhealth-helper.path serverhealth-helper.timer serverhealth-reboot.timer serverhealth-smarttest-short.timer serverhealth-smarttest-long.timer
 sudo rm -rf /opt/serverhealth /etc/systemd/system/serverhealth* /etc/serverhealth /var/lib/serverhealth /var/lib/serverhealth-panel /var/lib/serverhealth-queue /etc/apt/apt.conf.d/52serverhealth
 sudo systemctl daemon-reload
 sudo userdel serverhealth
@@ -201,6 +202,15 @@ Sol menüdeki **Terminal** sayfasından açılır: bir kullanıcı seçip "Termi
 - Terminalde yazdıklarınız (sudo şifresi dahil) ağda panelle aynı yoldan gider. Düz HTTP üzerinde kullanmayın; HTTPS, SSH tüneli ya da Tailscale gibi şifreli bir bağlantı kullanın. Panel şifrelenmemiş bağlantıda uyarı gösterir.
 - Terminal ekranı xterm.js çalışırken stil etiketi eklediği için yalnızca `/terminal` sayfasının güvenlik politikası satır içi stillere izin verir; betikler yine yalnızca panelin kendi dosyalarından yüklenir.
 - Gereksinim: `python3` (Ubuntu ve Debian'da hazır gelir).
+
+## Sunucu ekranı
+
+Sunucuya bir monitör bağlıysa, **Ayarlar → Sunucu ekranı** bölümünden açıldığında monitörde komut satırı görünümünde bir Node Stats özeti çıkar: işlemci, bellek, ekran kartı ve ağ kullanımı, disklerin doluluğu, SMART durumu ve sıcaklığı, izlenen servisler, konteynerler, en çok işlemci kullanan süreçler ve uyarılar. Ekran boyutuna göre sığdığı kadarını gösterir; dil paneldeki dil ayarını izler.
+
+- Varsayılan kapalıdır. Kapalıyken hiçbir şey çalışmaz. Açıkken `serverhealth-console.service` ayrı bir sanal konsolda (tty8) çalışır ve monitörü kendiliğinden o konsola geçirir; giriş ekranı Alt+F1 ile açılır, Node Stats ekranına Alt+F8 ile dönülür. Kapatılınca monitör giriş ekranına döner.
+- Ekran verileri kendisi toplamaz: panelin zaten topladığı son örneği, yalnızca panel kullanıcısının erişebildiği yerel bir soketten (`/run/serverhealth-panel/console.sock`) okur ve yalnızca değişen satırları yeniden çizer. Monitör bağlı değilken ya da başka bir konsola geçildiğinde çizim durur. Servis en fazla %5 işlemci ve 128 MB bellek kullanabilir, ağ erişimi yoktur.
+- Ekran yalnızca bilgi gösterir; klavyeden komut almaz. Yenileme sıklığı (1, 2 ya da 5 saniye), ekranın ne kadar süre tuşa basılmazsa kararacağı ve sunucu adı ile IP adresinin gizlenip gizlenmeyeceği aynı bölümden seçilir.
+- Linux konsolunun yazı tipi Türkçe ve Batı Avrupa dillerini gösterir; Rusça için konsol yazı tipinin Kiril harflerini desteklemesi gerekir (`sudo dpkg-reconfigure console-setup`).
 
 ## Dosya gezgini
 

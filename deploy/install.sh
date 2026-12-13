@@ -195,6 +195,9 @@ else
   echo "Bilgi: python3 yok; panel terminali için gerekli: sudo $(pkg_hint python3)"
 fi
 
+sed "s|@NODE@|$NODE_BIN|g" "$APP_DIR/deploy/serverhealth-console.service" > /etc/systemd/system/serverhealth-console.service
+chmod 0644 /etc/systemd/system/serverhealth-console.service
+
 # Docker yönetimi: panel Docker soketine erişmez; yalnızca listeleme ve başlat/durdur/yeniden başlat
 # yapabilen, yetkisiz kısıtlanmış bir root yardımcısına soket üzerinden sorar.
 install -m 0644 "$APP_DIR/deploy/serverhealth-docker.socket" /etc/systemd/system/serverhealth-docker.socket
@@ -251,6 +254,7 @@ systemctl restart serverhealth-query.socket
 systemctl start serverhealth-helper.service || echo "Uyarı: sistem durumu okunamadı; ayrıntı: journalctl -u serverhealth-helper" >&2
 systemctl enable serverhealth.service >/dev/null
 systemctl restart serverhealth.service
+systemctl try-restart serverhealth-console.service
 sleep 2
 
 if systemctl is-active --quiet serverhealth.service; then

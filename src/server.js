@@ -34,6 +34,7 @@ import { validateFilesRequest, CHUNK_SIZE, parseRange, previewType } from './fil
 import { createImageUpdates, validateDockerRequest } from './docker-protocol.js';
 import { upgrade } from './websocket.js';
 import { createTerminals, terminalAvailable } from './terminal.js';
+import { createConsoleFeed } from './console-feed.js';
 import { runQuery, queryAvailable } from './query.js';
 import { validateQuery, validScanPath } from './query-protocol.js';
 import { ALL_DISKS, diskMounts, combineUsage } from './usage.js';
@@ -259,8 +260,10 @@ async function main() {
   refreshDiskAlerts();
   const traffic = createTraffic({ dir: path.join(stateDir, 'traffic'), bootId: () => readFile('/proc/sys/kernel/random/boot_id', 'utf8').then((s) => s.trim(), () => null) });
   traffic.start();
+  const consoleFeed = createConsoleFeed({ socketPath: process.env.SERVERHEALTH_CONSOLE_SOCKET, payload: () => consolePayload() });
   const samplerHooks = {
     onSample: (snapshot) => {
+      consoleFeed.push();
       history.add(snapshot);
       traffic.record(snapshot.network?.interfaces).catch((err) => console.warn(`Trafik kaydedilemedi: ${err.message}`));
       diskHealth.record(snapshot).catch((err) => console.warn(`Disk sağlığı kaydedilemedi: ${err.message}`));
@@ -666,6 +669,38 @@ async function main() {
     } catch {
       return sendJson(req, res, 502, { code: 'exec_failed' });
     }
+  }
+
+  async function consolePayload() {
+    const system = await readSystemStatus();
+    const snapshot = sampler.current().snapshot;
+    const storage = snapshot?.storage;
+    const devices = markAcknowledged(storage?.devices ?? [], system.settings?.diskAcks);
+    const quiet = new Set(devices.filter((d) => d.smart?.acknowledged).map((d) => d.name));
+    const options = system.settings?.console ?? {};
+    return {
+      lang: effective.language,
+      interval: options.interval ?? 2,
+      blank: options.blank ?? 15,
+      hideAddresses: Boolean(options.hideAddresses),
+      panel: { scheme: config.tls.cert ? 'https' : 'http', port: config.port },
+      updates: system.updates ? { pending: system.updates.pending ?? null, rebootRequired: Boolean(system.updates.rebootRequired) } : null,
+      diskAlerts: diskAlerts.filter((a) => !quiet.has(a.name)),
+      uptimeDown: uptime.down(),
+      snapshot: snapshot
+        ? {
+            time: snapshot.time,
+            system: snapshot.system,
+            network: { interfaces: snapshot.network?.interfaces ?? [] },
+            storage: storage ? { ...storage, devices } : null,
+            sensors: snapshot.sensors,
+            gpu: snapshot.gpu,
+            services: snapshot.services,
+            docker: snapshot.docker,
+            processes: snapshot.processes ? { byCpu: snapshot.processes.byCpu } : null,
+          }
+        : null,
+    };
   }
 
   async function readSystemStatus() {
@@ -1191,12 +1226,14 @@ async function main() {
   });
   sampler.start();
   updates.start();
+  consoleFeed.start().catch((err) => console.warn(`Sunucu ekranı soketi açılamadı: ${err.message}`));
 
   const shutdown = () => {
     traffic.stop();
     sampler.stop();
     updates.stop();
     terminals.closeAll();
+    consoleFeed.stop();
     history.flush();
     sessions.flush();
     uptime.stop();

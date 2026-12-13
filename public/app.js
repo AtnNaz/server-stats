@@ -97,6 +97,7 @@ const ICONS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
   server: '<rect x="3.5" y="3.5" width="17" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/><path d="M7.5 7h.01M7.5 17h.01"/>',
   kernel: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -2191,6 +2192,64 @@ function buildSmartTestsCard() {
   );
 }
 
+const CONSOLE_INTERVALS = [1, 2, 5];
+const CONSOLE_BLANK = [0, 5, 15, 60];
+
+function buildConsoleCard() {
+  const box = h('div', { class: 'status-box' });
+  const enabled = switchEl(false, null, t('con.enabled'));
+  const interval = selectEl(CONSOLE_INTERVALS.map((n) => [n, t('con.everySeconds', { n })]), 2);
+  const blank = selectEl(CONSOLE_BLANK.map((n) => [n, n ? t('con.afterMinutes', { n }) : t('con.never')]), 15);
+  const hide = switchEl(false, null, t('con.hideAddresses'));
+  const status = saveStatus();
+  let supported = false;
+  const refresh = () => {
+    interval.disabled = blank.disabled = hide.input.disabled = !supported || !enabled.input.checked;
+  };
+  enabled.onChange(refresh);
+  const save = button(t('set.save'), 'accent', () =>
+    saveSystem({ console: { enabled: enabled.input.checked, interval: Number(interval.value), blank: Number(blank.value), hideAddresses: hide.input.checked } }, status, 'console'),
+  );
+  settingsCards.console = {
+    sync(sys) {
+      const c = sys.settings?.console;
+      if (!c) return;
+      interval.value = String(c.interval);
+      blank.value = String(c.blank);
+      hide.set(c.hideAddresses);
+      enabled.set(c.enabled);
+    },
+    update(sys) {
+      supported = Boolean(sys.available && sys.platform?.console);
+      enabled.input.disabled = save.disabled = !supported;
+      refresh();
+      const c = sys.settings?.console;
+      fill(
+        box,
+        helperNotice(sys),
+        sys.available && !sys.platform?.console ? h('div', { class: 'row' }, t('con.unsupported')) : null,
+        sys.available && c ? h('div', { class: 'row' }, c.enabled ? tag('ok', 'monitor', t('con.isOn')) : t('con.isOff')) : null,
+        h('div', { class: 'row muted small' }, t('con.hint')),
+      );
+    },
+  };
+  return settingsCard(
+    'con.title',
+    'monitor',
+    t('con.desc'),
+    box,
+    h(
+      'div',
+      { class: 'form-rows' },
+      formRow(t('con.enabled'), enabled.el),
+      formRow(t('con.interval'), interval),
+      formRow(t('con.blank'), blank, t('con.blankHint')),
+      formRow(t('con.hideAddresses'), hide.el, t('con.hideHint')),
+    ),
+    h('div', { class: 'form-actions' }, save, status.el),
+  );
+}
+
 function buildReportCard() {
   const box = h('div', { class: 'status-box' });
   const enabled = switchEl(false, null, t('rep.enabled'));
@@ -2437,6 +2496,7 @@ const SETTINGS_SECTIONS = [
   ['guncellemeler', 'set.updates', 'download', buildUpdatesCard],
   ['yeniden-baslatma', 'set.reboot', 'power', buildRebootCard],
   ['disk-testleri', 'set.smartTitle', 'disk', buildSmartTestsCard],
+  ['sunucu-ekrani', 'con.title', 'monitor', buildConsoleCard],
   ['rapor', 'rep.title', 'list', buildReportCard],
   ['github', 'gh.title', 'download', buildGithubCard],
   ['guvenlik', 'set.security', 'key', buildPasswordCard],

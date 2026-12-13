@@ -1,0 +1,45 @@
+[Unit]
+Description=Node Stats - sunucu ekranı
+Documentation=file:///opt/serverhealth/README.md
+After=serverhealth.service systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
+
+[Service]
+Type=simple
+User=serverhealth
+Group=serverhealth
+ExecStart=@NODE@ /opt/serverhealth/bin/serverhealth-console.js
+Environment=SERVERHEALTH_CONSOLE_SOCKET=/run/serverhealth-panel/console.sock
+Restart=always
+RestartSec=5
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty8
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Nice=10
+CPUQuota=5%
+MemoryMax=128M
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

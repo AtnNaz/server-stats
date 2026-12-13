@@ -10,6 +10,8 @@ export const ACTIONS = ['update', 'reboot', 'refresh', 'report', 'self-update', 
 // Panel terminalinin açılacağı Linux kullanıcı adı
 export const TERM_USER = /^[a-z_][a-z0-9_-]{0,31}$/;
 // Ollama model adı, ör. "qwen3.5:4b" ya da "hf.co/kullanici/model:Q4_0"
+export const CONSOLE_INTERVALS = [1, 2, 5];
+export const CONSOLE_BLANK = [0, 5, 15, 60];
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 // GitHub kullanıcı adı ve token biçimleri (klasik ghp_, ince ayarlı github_pat_ ve diğer gh*_ türleri)
@@ -50,6 +52,7 @@ export function validateSystemSettings(input) {
     report: (v) => typeof v === 'object' && v !== null,
     terminal: (v) => typeof v === 'object' && v !== null,
     githubBackup: (v) => typeof v === 'object' && v !== null,
+    console: (v) => typeof v === 'object' && v !== null,
     diskAcks: validAcks,
   });
   errors.push(...top.errors);
@@ -79,6 +82,16 @@ export function validateSystemSettings(input) {
     errors.push(...r.errors.map((e) => `terminal.${e}`));
     if (r.value.enabled && !r.value.user) errors.push('terminal.user');
     value.terminal = r.value;
+  }
+  if (value.console) {
+    const r = validateObject(value.console, {
+      enabled: isBool,
+      interval: (v) => CONSOLE_INTERVALS.includes(v),
+      blank: (v) => CONSOLE_BLANK.includes(v),
+      hideAddresses: isBool,
+    });
+    errors.push(...r.errors.map((e) => `console.${e}`));
+    value.console = r.value;
   }
   if (value.githubBackup) {
     const r = validateGithubBackup(value.githubBackup);

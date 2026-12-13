@@ -111,6 +111,7 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
     const [apt, dnf, systemctl, smartctl, python3, git] = await Promise.all(['apt-get', 'dnf', 'systemctl', 'smartctl', 'python3', 'git'].map(which));
     const githubUnit = await access(path.join(files.units, GITHUB_SERVICE)).then(() => true, () => false);
     const termUnit = await access(path.join(files.units, TERM_SOCKET)).then(() => true, () => false);
+    const consoleUnit = await access(path.join(files.units, CONSOLE_SERVICE)).then(() => true, () => false);
     const packageManager = apt ? 'apt' : dnf ? 'dnf' : null;
     let unattendedInstalled = false;
     if (packageManager === 'apt' && !dryRun) {
@@ -127,6 +128,7 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
       terminal: Boolean(python3 && termUnit),
       git: Boolean(git),
       githubBackup: githubUnit,
+      console: consoleUnit,
       terminalUsers: await terminalUsers(),
     };
   }
@@ -137,6 +139,7 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
     report: { enabled: false, time: '07:00', model: '' },
     terminal: { enabled: false, user: '' },
     githubBackup: { enabled: false, username: '', time: '04:30', dir: '', forks: true, issues: true, wiki: true, tokenSet: false },
+    console: { enabled: false, interval: 2, blank: 15, hideAddresses: false },
     rebootTime: '04:00',
   };
 
@@ -151,6 +154,7 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
         report: { ...DEFAULT_STATE.report, ...saved.report },
         terminal: { ...DEFAULT_STATE.terminal, ...saved.terminal },
         githubBackup: { ...DEFAULT_STATE.githubBackup, ...saved.githubBackup },
+        console: { ...DEFAULT_STATE.console, ...saved.console },
       };
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -300,6 +304,16 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
     return hasToken;
   }
 
+  const CONSOLE_SERVICE = 'serverhealth-console.service';
+  async function applyConsole(c) {
+    if (c.enabled) {
+      if (!platform.console) throw new Error('console_unsupported');
+      await run(platform.systemctl, ['enable', '--now', CONSOLE_SERVICE]);
+    } else {
+      await run(platform.systemctl, ['disable', '--now', CONSOLE_SERVICE]);
+    }
+  }
+
   let platform;
 
   async function applySettings(requested) {
@@ -312,6 +326,7 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
       report: { ...state.report, ...requested.report },
       terminal: { ...state.terminal, ...requested.terminal },
       githubBackup: { ...state.githubBackup, ...requested.githubBackup },
+      console: { ...state.console, ...requested.console },
     };
     // Token durum dosyasına ve geçmişe yazılmaz; yalnızca root'a ait ayrı dosyada durur.
     const token = requested.githubBackup?.token;
@@ -379,6 +394,11 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
         await removeTerminal();
       }
       changes.push('terminal');
+    }
+
+    if (requested.console) {
+      if ('enabled' in requested.console) await applyConsole(next.console);
+      changes.push('console');
     }
 
     if ('diskAcks' in requested) changes.push('diskAcks');
@@ -478,6 +498,7 @@ export function createHelper({ root = '', dryRun = false, queue, nodeBin = proce
         report: state.report,
         terminal: state.terminal,
         githubBackup: state.githubBackup,
+        console: state.console,
         diskAcks: state.diskAcks ?? [],
       },
       updates: extra.updates ?? previous.updates ?? null,

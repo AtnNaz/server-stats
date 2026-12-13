@@ -63,7 +63,7 @@ test('arayüzde kullanılan her anahtar sözlükte var', () => {
 
 test('sunucu metinleri: iki dil eşit ve kullanılan her anahtar var', () => {
   assertSameKeysAndVars(MESSAGES, 'sunucu');
-  const files = ['src/sampler.js', ...readdirSync(path.join(ROOT, 'src/collectors')).map((f) => `src/collectors/${f}`)];
+  const files = ['src/sampler.js', 'src/console-view.js', ...readdirSync(path.join(ROOT, 'src/collectors')).map((f) => `src/collectors/${f}`)];
   const used = new Set();
   for (const f of files) for (const m of read(f).matchAll(/\bt\(\s*'([\w.]+)'/g)) used.add(m[1]);
   for (const m of read('src/collectors/sensors.js').matchAll(/'(sensor\.\w+|label\.\w+)'/g)) used.add(m[1]);
