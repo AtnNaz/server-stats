@@ -162,7 +162,7 @@ function topLines(data, cols, t) {
   const temp = s.sensors?.cpu?.package;
   lines.push(
     meterLine(t('con.cpu'), cpu?.usage, [
-      `${t('con.load')} ${(cpu?.load ?? []).map((l) => l.toFixed(2)).join(' ')}   `,
+      `${t('con.load')} ${(cpu?.load ?? []).map((l) => (Number.isFinite(l) ? l.toFixed(2) : '—')).join(' ')}   `,
       cpu?.count ? `${t('con.cores', { n: cpu.count })}   ` : '',
       temp != null ? [`${Math.round(temp)}°C`, temp >= (s.sensors?.cpu?.high ?? 90) ? STYLE.red : null] : '',
     ], cols),
@@ -267,7 +267,7 @@ function processLines(data, cols, t, max) {
   const head = fit([[` ${cell(t('con.procs'), 28)} ${cell('CPU', 8)} ${cell(t('con.memShort'), 10)} ${t('con.user')}`, STYLE.bold]], cols);
   return [
     head,
-    ...list.map((p) => fit([` ${cell(p.name, 28)} `, [cell(`${p.cpu.toFixed(1)}%`, 8), levelStyle(p.cpu / Math.max(1, data.snapshot?.system?.cpu?.count ?? 1))], ` ${cell(fmtBytes(p.memory), 10)} `, [p.user ?? '', STYLE.dim]], cols)),
+    ...list.map((p) => fit([` ${cell(p.name, 28)} `, [cell(Number.isFinite(p.cpu) ? `${p.cpu.toFixed(1)}%` : '—', 8), levelStyle(Number.isFinite(p.cpu) ? p.cpu / Math.max(1, data.snapshot?.system?.cpu?.count ?? 1) : null)], ` ${cell(fmtBytes(p.memory), 10)} `, [p.user ?? '', STYLE.dim]], cols)),
   ];
 }
 

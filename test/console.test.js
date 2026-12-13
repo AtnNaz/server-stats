@@ -68,6 +68,18 @@ test('sunucu ekranı: her satır ekran genişliğinde, satır sayısı ekran yü
   }
 });
 
+test('sunucu ekranı: eksik değerler (ilk örnek) ekranı bozmaz', () => {
+  setLanguage('tr');
+  const data = sample();
+  data.snapshot.processes.byCpu = [{ name: 'yeni', cpu: null, memory: null, user: null }];
+  data.snapshot.system.cpu = { usage: null, count: null, load: [null, 1, 2] };
+  data.snapshot.system.memory = {};
+  data.snapshot.network.interfaces[0].rxRate = null;
+  const lines = renderScreen(data, { cols: 120, rows: 40, now: 0, t });
+  assert.equal(lines.length, 40);
+  assert.match(lines.map(strip).join('\n'), /yeni\s+—/);
+});
+
 test('sunucu ekranı: bilgiler, uyarılar ve adresler', () => {
   setLanguage('tr');
   const text = renderScreen(sample(), { cols: 120, rows: 40, now: 0, t }).map(strip).join('\n');

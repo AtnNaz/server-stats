@@ -63,7 +63,13 @@ function draw() {
   blanked = false;
   const cols = out.columns || 80;
   const rows = out.rows || 25;
-  const next = renderScreen(data, { cols, rows, now: Date.now(), t });
+  let next;
+  try {
+    next = renderScreen(data, { cols, rows, now: Date.now(), t });
+  } catch (err) {
+    console.error(`Ekran çizilemedi: ${err.stack ?? err.message}`);
+    return;
+  }
   let text = '';
   if (!frame || size !== `${cols}x${rows}`) {
     text += '\x1b[0m\x1b[2J';
