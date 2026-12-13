@@ -4,7 +4,7 @@ import net from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderScreen, collectAlerts, diffFrames, monitorConnected, fit, fmtBytes, fmtUptime, mainInterface } from '../src/console-view.js';
+import { renderScreen, collectAlerts, diffFrames, monitorConnected, fit, fmtBytes, fmtUptime, mainInterface, graphRows } from '../src/console-view.js';
 import { createConsoleFeed } from '../src/console-feed.js';
 import { createHelper } from '../bin/serverhealth-helper.js';
 import { validateRequest } from '../src/system-settings.js';
@@ -106,6 +106,45 @@ test('sunucu ekranı: panel bağlantısı yokken bekleme iletisi', () => {
   assert.match(lost, /bağlantı kesildi/);
 });
 
+test('geniş ekran: iki sütun, grafikler, çekirdekler, disk G/Ç, trafik ve sensörler', () => {
+  setLanguage('tr');
+  const data = sample();
+  data.history = { minutes: 10, cpu: [10, 50, 90, null, 30], mem: [50, 50, 50, 50, 50], gpu: [], net: { eth0: [[0, 1e6, 2e6], [0, 1e3, 2e3]] } };
+  data.snapshot.system.cpu.cores = Array.from({ length: 12 }, (_, i) => i * 8);
+  data.snapshot.storage.devices[0] = { ...data.snapshot.storage.devices[0], model: 'Ornek SSD', readRate: 5e6, writeRate: 0, busy: 12 };
+  data.snapshot.sensors.groups = [{ name: 'İşlemci', temps: [{ label: 'Paket', value: 55, high: 80 }], fans: [{ label: 'CPU fanı', rpm: 1200 }] }];
+  data.trafficToday = { eth0: [41e9, 3e9], lo: [0, 0] };
+  const lines = renderScreen(data, { cols: 240, rows: 67, now: 0, t });
+  assert.equal(lines.length, 67);
+  for (const line of lines) assert.equal(width(line), 240);
+  const text = lines.map(strip).join('\n');
+  data.version = '9.9.9';
+  data.updates = { pending: 4, security: 1, rebootRequired: true, lastAutoRun: null };
+  data.backup = null;
+  data.report = { date: '2026-01-01', status: 'attention', summary: 'Kısa bir özet.' };
+  data.monitors = [{ name: 'Web', status: 'down', ms: null, uptime24h: 90 }];
+  data.ports = [{ proto: 'tcp', port: 22 }, { proto: 'tcp', port: 22 }, { proto: 'udp', port: 53 }];
+  data.snapshot.processes.byMem = [{ name: 'bellekci', cpu: 1, memory: 4 * GB, user: 'root' }];
+  for (const s of ['SİSTEM', 'Node Stats v9.9.9', 'BAKIM', '4 bekliyor · 1 güvenlik', 'Yeniden başlatma  gerekiyor', 'GitHub yedeği     kapalı', '2026-01-01 · dikkat', 'Kısa bir özet.', 'SERVİS İZLEME', '[ HATA ] Web', 'DIŞARIYA AÇIK PORTLAR (2)', 'EN ÇOK BELLEK', 'bellekci']) assert.ok(renderScreen(data, { cols: 240, rows: 67, now: 0, t }).map(strip).join('\n').includes(s), s);
+  assert.doesNotMatch(renderScreen(data, { cols: 240, rows: 67, now: 0, t }).map(strip).join('\n'), /İŞLEMCİ  \[/);
+  for (const s of ['İŞLEMCİ · son 10 dk', 'BELLEK · son 10 dk', '↓ indirme', 'ÇEKİRDEKLER (12)', 'DİSK OKUMA / YAZMA', 'Ornek SSD', 'BUGÜNKÜ TRAFİK', '38.2 GB', 'SICAKLIK VE FANLAR', '1200 rpm', '│']) assert.ok(text.includes(s), s);
+  assert.doesNotMatch(text, /GPU · son/);
+  const narrow = renderScreen(data, { cols: 120, rows: 40, now: 0, t }).map(strip).join('\n');
+  assert.doesNotMatch(narrow, /ÇEKİRDEKLER|│/);
+});
+
+test('grafik: yükseklik ve boş geçmiş', () => {
+  const rows = graphRows([0, 50, 100], 3, 2, 100, () => null).map((r) => r.map((p) => p[0]).join(''));
+  assert.deepEqual(rows, ['  █', '─██']);
+  const half = graphRows([25], 1, 2, 100, () => null).map((r) => r.map((p) => p[0]).join(''));
+  assert.deepEqual(half, [' ', '▒']);
+  const empty = graphRows([], 4, 2, 0, () => null).map((r) => r.map((p) => p[0]).join(''));
+  assert.deepEqual(empty, ['    ', '    ']);
+  const wide = graphRows(Array.from({ length: 100 }, (_, i) => i), 10, 3, 100, () => null);
+  assert.equal(wide.length, 3);
+  assert.equal(wide[0].map((p) => p[0]).join('').length, 10);
+});
+
 test('uyarılar: önem sırasına göre, bilinen disk sorunu uyarı vermez', () => {
   setLanguage('tr');
   const alerts = collectAlerts(sample(), t);
@@ -150,6 +189,7 @@ test('ekranda kullanılan her metin bütün dillerde var', () => {
   const used = new Set([...source.matchAll(/\bt\(\s*'([\w.]+)'/g)].map((m) => m[1]));
   for (const k of ['ok', 'warn', 'fail', 'off', 'info']) used.add(`con.tag.${k}`);
   for (const k of ['ok', 'warn', 'crit', 'unknown']) used.add(`con.smart.${k}`);
+  for (const k of ['good', 'attention', 'critical']) used.add(`con.report.${k}`);
   for (const lang of Object.keys(MESSAGES)) assert.deepEqual([...used].filter((k) => !(k in MESSAGES[lang])), [], lang);
 });
 

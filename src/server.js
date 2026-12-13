@@ -671,6 +671,57 @@ async function main() {
     }
   }
 
+  function consoleHistory() {
+    const points = sampler.current().history ?? [];
+    const gpuId = Object.keys(points.at(-1)?.gpu ?? {})[0];
+    const names = Object.keys(points.at(-1)?.net ?? {});
+    return {
+      minutes: effective.historyMinutes,
+      cpu: points.map((p) => p.cpu),
+      mem: points.map((p) => p.mem),
+      gpu: gpuId ? points.map((p) => p.gpu?.[gpuId]?.[0] ?? null) : [],
+      net: Object.fromEntries(names.map((n) => [n, [points.map((p) => p.net?.[n]?.[0] ?? null), points.map((p) => p.net?.[n]?.[1] ?? null)]])),
+    };
+  }
+
+  let trafficCache = { at: 0, value: null };
+  async function trafficToday() {
+    if (Date.now() - trafficCache.at < 60_000) return trafficCache.value;
+    try {
+      const daily = (await traffic.query({ offsetMinutes: new Date().getTimezoneOffset() })).daily;
+      trafficCache = { at: Date.now(), value: daily.at(-1)?.ifaces ?? null };
+    } catch {
+      trafficCache = { at: Date.now(), value: null };
+    }
+    return trafficCache.value;
+  }
+
+  let extrasCache = { at: 0, value: {} };
+  async function consoleExtras(system) {
+    if (Date.now() - extrasCache.at < 30_000) return extrasCache.value;
+    const [monitors, backup, report] = await Promise.all([uptime.status().catch(() => null), backupSummary(system).catch(() => null), latestReport()]);
+    extrasCache = {
+      at: Date.now(),
+      value: {
+        monitors: (monitors?.monitors ?? []).map((m) => ({ name: m.name, status: m.status, ms: m.last?.ms ?? null, uptime24h: m.uptime24h ?? null })),
+        backup,
+        report,
+      },
+    };
+    return extrasCache.value;
+  }
+
+  async function latestReport() {
+    const name = (await readdir(config.reports.dir).catch(() => [])).filter((n) => REPORT_FILE.test(n)).sort().at(-1);
+    if (!name) return null;
+    try {
+      const r = JSON.parse(await readFile(path.join(config.reports.dir, name), 'utf8'));
+      return { date: name.slice(0, 10), status: r.ai?.status ?? null, summary: r.ai?.summary ?? null, failed: Boolean(r.aiError) };
+    } catch {
+      return null;
+    }
+  }
+
   async function consolePayload() {
     const system = await readSystemStatus();
     const snapshot = sampler.current().snapshot;
@@ -684,9 +735,16 @@ async function main() {
       blank: options.blank ?? 15,
       hideAddresses: Boolean(options.hideAddresses),
       panel: { scheme: config.tls.cert ? 'https' : 'http', port: config.port },
-      updates: system.updates ? { pending: system.updates.pending ?? null, rebootRequired: Boolean(system.updates.rebootRequired) } : null,
+      updates: system.updates
+        ? { pending: system.updates.pending ?? null, security: system.updates.security ?? null, rebootRequired: Boolean(system.updates.rebootRequired), lastAutoRun: system.updates.lastAutoRun ?? null }
+        : null,
+      version: ABOUT.version ?? null,
+      ports: (snapshot?.network?.ports ?? []).filter((p) => p.exposure === 'all').map(({ proto, port }) => ({ proto, port })),
+      ...(await consoleExtras(system)),
       diskAlerts: diskAlerts.filter((a) => !quiet.has(a.name)),
       uptimeDown: uptime.down(),
+      history: consoleHistory(),
+      trafficToday: await trafficToday(),
       snapshot: snapshot
         ? {
             time: snapshot.time,
@@ -697,7 +755,9 @@ async function main() {
             gpu: snapshot.gpu,
             services: snapshot.services,
             docker: snapshot.docker,
-            processes: snapshot.processes ? { byCpu: snapshot.processes.byCpu } : null,
+            processes: snapshot.processes
+              ? { byCpu: snapshot.processes.byCpu, byMem: snapshot.processes.byMem, total: snapshot.processes.total, running: snapshot.processes.running, zombie: snapshot.processes.zombie }
+              : null,
           }
         : null,
     };
