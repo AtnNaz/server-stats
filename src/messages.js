@@ -166,6 +166,7 @@ export const MESSAGES = {
     'con.servicesTitle': 'SERVİSLER',
     'con.topCpu': 'EN ÇOK İŞLEMCİ',
     'con.topMem': 'EN ÇOK BELLEK',
+    'con.coresCol': 'ÇEKİRDEK',
   },
   en: {
     'smart.failed': 'The disk failed its own SMART self-assessment',
@@ -328,6 +329,7 @@ export const MESSAGES = {
     'con.servicesTitle': 'SERVICES',
     'con.topCpu': 'TOP BY CPU',
     'con.topMem': 'TOP BY MEMORY',
+    'con.coresCol': 'CORES',
   },
   de,
   es,

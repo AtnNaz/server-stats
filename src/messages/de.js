@@ -159,4 +159,5 @@ export default {
   'con.servicesTitle': 'DIENSTE',
   'con.topCpu': 'HÖCHSTE CPU-LAST',
   'con.topMem': 'HÖCHSTER SPEICHER',
+  'con.coresCol': 'KERNE',
 };

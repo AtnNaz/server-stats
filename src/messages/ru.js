@@ -159,4 +159,5 @@ export default {
   'con.servicesTitle': 'СЛУЖБЫ',
   'con.topCpu': 'БОЛЬШЕ ВСЕГО ЦП',
   'con.topMem': 'БОЛЬШЕ ВСЕГО ПАМЯТИ',
+  'con.coresCol': 'ЯДРА',
 };

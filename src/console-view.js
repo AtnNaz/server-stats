@@ -292,13 +292,34 @@ function serviceLines(data, cols, t) {
   return lines;
 }
 
+export function cpuShare(cpu, count) {
+  return Number.isFinite(cpu) ? cpu / Math.max(1, count ?? 1) : null;
+}
+
+const pct1 = (p) => (p == null ? '—' : `${p.toFixed(1)}%`);
+
 function processLines(data, cols, t, max, key = 'byCpu', title = t('con.procs')) {
   const list = (data.snapshot?.processes?.[key] ?? []).slice(0, max);
   if (!list.length) return [];
-  const head = fit([[` ${cell(title, 28)} ${cell('CPU', 8)} ${cell(t('con.memShort'), 10)} ${t('con.user')}`, STYLE.bold]], cols);
+  const count = data.snapshot?.system?.cpu?.count;
+  if (key === 'byMem') {
+    const head = fit([[` ${cell(title, 28)} ${cell(t('con.memShort'), 10)} ${cell('%', 7)} ${cell('CPU', 8)} ${t('con.user')}`, STYLE.bold]], cols);
+    return [
+      head,
+      ...list.map((p) => {
+        const share = cpuShare(p.cpu, count);
+        return fit([` ${cell(p.name, 28)} ${cell(fmtBytes(p.memory), 10)} `, [cell(pct1(p.memoryPercent ?? null), 7), levelStyle(p.memoryPercent ?? null)], ' ', [cell(pct1(share), 8), STYLE.dim], ' ', [p.user ?? '', STYLE.dim]], cols);
+      }),
+    ];
+  }
+  const head = fit([[` ${cell(title, 28)} ${cell('CPU', 8)} ${cell(t('con.coresCol'), 10)} ${cell(t('con.memShort'), 10)} ${t('con.user')}`, STYLE.bold]], cols);
   return [
     head,
-    ...list.map((p) => fit([` ${cell(p.name, 28)} `, [cell(Number.isFinite(p.cpu) ? `${p.cpu.toFixed(1)}%` : '—', 8), levelStyle(Number.isFinite(p.cpu) ? p.cpu / Math.max(1, data.snapshot?.system?.cpu?.count ?? 1) : null)], ` ${cell(fmtBytes(p.memory), 10)} `, [p.user ?? '', STYLE.dim]], cols)),
+    ...list.map((p) => {
+      const share = cpuShare(p.cpu, count);
+      const cores = Number.isFinite(p.cpu) ? (p.cpu / 100).toFixed(1) : '—';
+      return fit([` ${cell(p.name, 28)} `, [cell(pct1(share), 8), levelStyle(share)], ' ', [cell(cores, 10), STYLE.dim], ` ${cell(fmtBytes(p.memory), 10)} `, [p.user ?? '', STYLE.dim]], cols);
+    }),
   ];
 }
 

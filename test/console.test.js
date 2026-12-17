@@ -4,7 +4,7 @@ import net from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderScreen, collectAlerts, diffFrames, monitorConnected, fit, fmtBytes, fmtUptime, mainInterface, graphRows, tempLevel } from '../src/console-view.js';
+import { renderScreen, collectAlerts, diffFrames, monitorConnected, fit, fmtBytes, fmtUptime, mainInterface, graphRows, tempLevel, cpuShare } from '../src/console-view.js';
 import { createConsoleFeed } from '../src/console-feed.js';
 import { createHelper } from '../bin/serverhealth-helper.js';
 import { validateRequest } from '../src/system-settings.js';
@@ -180,6 +180,19 @@ test('sıcaklık: sarı/kırmızı görünen her değer uyarı da verir, panel e
   assert.equal(tempLevel(80, { high: 80, crit: 100 }), 'warn');
   assert.equal(tempLevel(79, {}, [80, 90]), null);
   assert.equal(tempLevel(90, {}, [80, 90]), 'crit');
+});
+
+test('süreçler: işlemci bütün işlemciye oranlanır, bellek listesinde önce bellek gelir', () => {
+  setLanguage('tr');
+  const data = sample();
+  data.snapshot.system.cpu.count = 28;
+  data.snapshot.processes.byCpu = [{ name: 'llama-server', cpu: 431, memory: 8.4 * GB, memoryPercent: 27.4, user: 'ollama' }];
+  data.snapshot.processes.byMem = data.snapshot.processes.byCpu;
+  const text = renderScreen(data, { cols: 240, rows: 67, now: 0, t }).map(strip).join('\n');
+  assert.match(text, /llama-server\s+15\.4%\s+4\.3\s+8\.4 GB/);
+  assert.match(text, /llama-server\s+8\.4 GB\s+27\.4%\s+15\.4%/);
+  assert.doesNotMatch(text, /431/);
+  assert.equal(cpuShare(431, 28).toFixed(1), '15.4');
 });
 
 test('yardımcı biçimler', () => {

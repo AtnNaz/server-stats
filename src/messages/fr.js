@@ -159,4 +159,5 @@ export default {
   'con.servicesTitle': 'SERVICES',
   'con.topCpu': 'PLUS DE CPU',
   'con.topMem': 'PLUS DE MÉMOIRE',
+  'con.coresCol': 'CŒURS',
 };
