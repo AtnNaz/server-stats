@@ -29,6 +29,9 @@ import { createUptime } from './uptime.js';
 import { createDiskHealth, HEALTH_RANGES } from './disk-health.js';
 import { markAcknowledged } from './disk-ack.js';
 import { createTraffic } from './traffic.js';
+import { evaluateAlerts, evaluatePressure } from './alerts.js';
+import { createEventLog } from './events.js';
+import { createPackageLog } from './package-log.js';
 import { filesCall, filesRead, contentDisposition, FILE_STATUS } from './files-client.js';
 import { validateFilesRequest, CHUNK_SIZE, parseRange, previewType } from './files-protocol.js';
 import { createImageUpdates, validateDockerRequest } from './docker-protocol.js';
@@ -255,16 +258,67 @@ async function main() {
   // Disk sağlığı geçmişi: SMART değerleri saatte bir kaydedilir.
   const diskHealth = createDiskHealth({ dir: path.join(stateDir, 'disk-health') });
   let diskAlerts = [];
-  const refreshDiskAlerts = () => diskHealth.alerts().then((a) => (diskAlerts = a), () => {});
+  let diskAlertsReady = false;
+  const refreshDiskAlerts = () =>
+    diskHealth.alerts().then((a) => {
+      diskAlerts = a;
+      diskAlertsReady = true;
+    }, () => {});
   setInterval(refreshDiskAlerts, 10 * 60_000).unref();
   refreshDiskAlerts();
   const traffic = createTraffic({ dir: path.join(stateDir, 'traffic'), bootId: () => readFile('/proc/sys/kernel/random/boot_id', 'utf8').then((s) => s.trim(), () => null) });
   traffic.start();
+  const events = createEventLog({ dir: path.join(stateDir, 'events'), retentionDays: config.history.retentionDays });
+  const packageLog = createPackageLog();
+  let hasPackageLog = false;
+  events.start({
+    bootId: await readFile('/proc/sys/kernel/random/boot_id', 'utf8').then((s) => s.trim(), () => null),
+    uptime: os.uptime(),
+    version: ABOUT.version,
+    kernel: os.release(),
+  });
+  setInterval(() => events.heartbeat(), 60_000).unref();
+  async function readPackageLog() {
+    const { available, entries } = await packageLog.read();
+    hasPackageLog = available;
+    events.packages(entries);
+  }
+  await readPackageLog();
+  setInterval(readPackageLog, 5 * 60_000).unref();
+
+  function currentAlerts(snapshot, system, backup) {
+    const devices = markAcknowledged(snapshot?.storage?.devices ?? [], system.settings?.diskAcks);
+    const quiet = new Set(devices.filter((d) => d.smart?.acknowledged).map((d) => d.name));
+    return evaluateAlerts({
+      snapshot: snapshot?.storage?.devices ? { ...snapshot, storage: { ...snapshot.storage, devices } } : snapshot,
+      thresholds: effective.thresholds,
+      diskAlerts: diskAlertsReady ? diskAlerts.filter((a) => !quiet.has(a.name)) : null,
+      uptimeDown: uptime.down(),
+      backup,
+    });
+  }
+
+  let trackedAt = 0;
+  let lastSystem = { available: false };
+  async function trackEvents(snapshot) {
+    if (Date.now() - trackedAt < 10_000) return;
+    trackedAt = Date.now();
+    const fresh = await readSystemStatus();
+    if (fresh.available) lastSystem = fresh;
+    const system = lastSystem;
+    const { alerts, held } = currentAlerts(snapshot, system, await backupSummary(system));
+    const pressure = evaluatePressure(snapshot.pressure);
+    events.track([...alerts, ...pressure.alerts], new Set([...held, ...pressure.held]));
+    events.oom(snapshot.pressure?.oomKills);
+    events.actions(system.history, { packageLog: hasPackageLog });
+  }
+
   const consoleFeed = createConsoleFeed({ socketPath: process.env.SERVERHEALTH_CONSOLE_SOCKET, payload: () => consolePayload() });
   const samplerHooks = {
     onSample: (snapshot) => {
       consoleFeed.push();
       history.add(snapshot);
+      trackEvents(snapshot).catch((err) => console.warn(`Olaylar kaydedilemedi: ${err.message}`));
       traffic.record(snapshot.network?.interfaces).catch((err) => console.warn(`Trafik kaydedilemedi: ${err.message}`));
       diskHealth.record(snapshot).catch((err) => console.warn(`Disk sağlığı kaydedilemedi: ${err.message}`));
     },
@@ -1022,13 +1076,15 @@ async function main() {
       const storage = current.snapshot?.storage;
       const devices = markAcknowledged(storage?.devices ?? [], system.settings?.diskAcks);
       const quiet = new Set(devices.filter((d) => d.smart?.acknowledged).map((d) => d.name));
+      const backup = await backupSummary(system);
       return sendJson(req, res, 200, {
         user,
         settings: { language: effective.language, thresholds: effective.thresholds },
         update: update.available ? { latest: update.latest } : null,
-        backup: await backupSummary(system),
+        backup,
         uptimeDown: uptime.down(),
         diskAlerts: diskAlerts.filter((a) => !quiet.has(a.name)),
+        alerts: currentAlerts(current.snapshot, system, backup).alerts.map(({ key, value, ...a }) => a),
         diskAcks: system.settings?.diskAcks ?? [],
         ...current,
         ...(storage?.devices ? { snapshot: { ...current.snapshot, storage: { ...storage, devices } } } : {}),
@@ -1066,6 +1122,11 @@ async function main() {
       const range = new URL(req.url, 'http://localhost').searchParams.get('range') ?? '1d';
       if (!Object.hasOwn(RANGES, range)) return sendJson(req, res, 400, { code: 'invalid' });
       return sendJson(req, res, 200, await history.query(range));
+    }
+    if (pathname === '/api/events') {
+      const range = new URL(req.url, 'http://localhost').searchParams.get('range') ?? '1d';
+      if (!Object.hasOwn(RANGES, range)) return sendJson(req, res, 400, { code: 'invalid' });
+      return sendJson(req, res, 200, events.query(RANGES[range].span));
     }
     if (pathname === '/api/terminal') {
       return sendJson(req, res, 200, {
@@ -1296,6 +1357,7 @@ async function main() {
     terminals.closeAll();
     consoleFeed.stop();
     history.flush();
+    events.stop();
     sessions.flush();
     uptime.stop();
     server.close(() => process.exit(0));

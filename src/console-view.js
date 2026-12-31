@@ -1,4 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { tempLevel } from './alerts.js';
+
+export { tempLevel };
 
 export const STYLE = {
   reset: '\x1b[0m',
@@ -52,13 +55,6 @@ export function zoneName(ms) {
 }
 
 const DEFAULT_TEMP = [80, 90];
-
-export function tempLevel(value, sensor = {}, thresholds = DEFAULT_TEMP) {
-  if (value == null) return null;
-  const crit = sensor.crit ?? thresholds[1];
-  const high = sensor.high ?? Math.min(crit - 5, thresholds[0]);
-  return value >= crit ? 'crit' : value >= high ? 'warn' : null;
-}
 
 const tempStyleOf = (level) => (level === 'crit' ? STYLE.red : level === 'warn' ? STYLE.yellow : null);
 

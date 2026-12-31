@@ -72,6 +72,13 @@ test('giriş akışı: yönlendirme, giriş, çerez, çıkış ve Basic Auth', a
   const data = await stats.json();
   assert.equal(data.user, 'admin');
   assert.ok('snapshot' in data && 'history' in data);
+  assert.ok(Array.isArray(data.alerts));
+
+  const events = await fetch(`${base}/api/events?range=7d`, { headers: { Cookie: cookie } });
+  assert.equal(events.status, 200);
+  assert.ok(Array.isArray((await events.json()).events));
+  assert.equal((await fetch(`${base}/api/events?range=99y`, { headers: { Cookie: cookie } })).status, 400);
+  assert.equal((await fetch(`${base}/api/events`)).status, 401);
 
   const again = await fetch(`${base}/login`, { headers: { Cookie: cookie }, redirect: 'manual' });
   assert.equal(again.status, 302);

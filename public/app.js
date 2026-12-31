@@ -175,8 +175,8 @@ const PALETTES = {
   contrast: ['#ffffff', '#000000'],
 };
 const ACCENTS = { blue: '#2a78d6', teal: '#0f8080', green: '#1d8137', purple: '#7448d6', pink: '#c2387a', orange: '#b35609' };
-const OVERVIEW_CARDS = ['kpis', 'load-card', 'disk-card', 'svc-card', 'net-card', 'traffic-card', 'temp-card', 'fan-card', 'gpu-card', 'io-card', 'phys-card', 'proc-card', 'ports-card'];
-const OVERVIEW_DEFAULT = ['kpis', 'load-card', 'disk-card', 'svc-card'];
+const OVERVIEW_CARDS = ['kpis', 'load-card', 'disk-card', 'svc-card', 'pressure-card', 'net-card', 'traffic-card', 'temp-card', 'fan-card', 'gpu-card', 'io-card', 'phys-card', 'proc-card', 'ports-card'];
+const OVERVIEW_DEFAULT = ['kpis', 'load-card', 'disk-card', 'svc-card', 'pressure-card'];
 
 function readPref(key) {
   try {
@@ -267,6 +267,7 @@ function niceMax(value) {
 }
 
 const tooltip = $('tooltip');
+const MARK_COLORS = { crit: '--critical', warn: '--warning', info: '--axis' };
 
 // Zaman serisi çizgi grafiği: ince çizgiler, hafif alan dolgusu, artı imleci ve ipucu kutusu.
 class LineChart {
@@ -340,6 +341,24 @@ class LineChart {
         ctx.stroke();
         if (f < 1) ctx.fillText(this.format(g.top * (1 - f)), 2, yy - 2);
       }
+    }
+
+    for (const mark of this.data.marks ?? []) {
+      const x = Math.round(g.x(mark.i)) + 0.5;
+      ctx.strokeStyle = ctx.fillStyle = cssVar(MARK_COLORS[mark.level] ?? '--axis');
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x, g.padTop);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x - 4, g.padTop - 5);
+      ctx.lineTo(x + 4, g.padTop - 5);
+      ctx.lineTo(x, g.padTop + 1);
+      ctx.closePath();
+      ctx.fill();
     }
 
     for (const s of this.data.series) {
@@ -445,6 +464,7 @@ class LineChart {
       this.data.series.map((s) =>
         h('div', { class: 'tt-row' }, h('i', { class: `key ${s.key}` }), h('strong', null, s.values[i] == null ? '—' : this.format(s.values[i])), h('span', { class: 'tt-name' }, s.name)),
       ),
+      (this.data.marks ?? []).filter((m) => m.i === i).flatMap((m) => [...m.items.slice(0, 4), ...(m.items.length > 4 ? [{ level: 'info', title: `+${m.items.length - 4}` }] : [])].map((e) => h('div', { class: `tt-event ${e.level}` }, e.title))),
     );
     tooltip.hidden = false;
     const tw = tooltip.offsetWidth;
@@ -1271,52 +1291,38 @@ function renderSensors(sensors, history, capacity, storage) {
 
 // ---------- Genel bakış: dikkat gerektirenler ----------
 
-function renderAlerts(s) {
-  const items = [];
-  for (const d of s.storage?.devices ?? []) {
-    const sm = d.smart;
-    const status = smartLevel(sm);
-    if (sm && (status === 'crit' || status === 'warn')) {
-      const reasons = sm.acknowledged ? sm.reasons.filter((r) => !(sm.sectorReasons ?? []).includes(r)) : sm.reasons;
-      items.push({
-        level: status,
-        title: t(status === 'crit' ? 'alert.diskCrit' : 'alert.diskWarn', { disk: diskLabel(d) }),
-        detail: `${d.model} · ${reasons.join(' · ')}`,
-        href: '#/depolama',
-      });
-    }
-  }
-  for (const u of s.services?.units ?? []) {
-    if (u.active === 'failed') items.push({ level: 'crit', title: t('alert.svcFailed', { name: u.name }), detail: u.description || u.unit, href: '#/servisler' });
-  }
-  for (const d of s.system?.disks ?? []) {
-    if (d.percent >= TH.disk[0]) items.push({ level: d.percent >= TH.disk[1] ? 'crit' : 'warn', title: t('alert.diskFull', { mount: d.mount, p: fmtPct(d.percent) }), detail: t('alert.diskSpace', { size: fmtBytes(d.available) }), href: '#/depolama' });
-  }
-  for (const g of s.sensors?.groups ?? []) {
-    const hot = g.temps.filter((x) => tempLevel(x)).sort((a, b) => b.value - a.value)[0];
-    if (hot) items.push({ level: tempLevel(hot), title: `${g.name}: ${num0.format(hot.value)} °C`, detail: t('alert.tempHigh', { label: hot.label }), href: '#/donanim' });
-  }
-  for (const g of s.gpu?.gpus ?? []) {
-    const lvl = level(g.temperature, ...TH.temperature);
-    if (lvl) items.push({ level: lvl, title: `${g.name}: ${num0.format(g.temperature)} °C`, detail: t('alert.gpuTemp'), href: '#/ekran-karti' });
-  }
-  items.sort((a, b) => (a.level === 'crit' ? 0 : 1) - (b.level === 'crit' ? 0 : 1));
+const alertDisk = (name) => (name === '/' ? t('disk.system') : name);
 
-  // Disk sağlığı: son 7 günde bozuk sektör sayacı artan diskler.
-  for (const d of lastData?.diskAlerts ?? []) {
-    items.push({ level: 'crit', title: t('alert.diskSectors', { disk: d.model ?? d.name }), detail: d.increases.map((x) => `${t(`dh.c.${x.counter}`)} ${x.from} → ${x.to}`).join(', '), href: '#/depolama' });
+function alertView(a) {
+  const p = a.params ?? {};
+  switch (a.kind) {
+    case 'smart':
+      return { title: t(a.level === 'crit' ? 'alert.diskCrit' : 'alert.diskWarn', { disk: alertDisk(p.disk) }), detail: [p.model, ...(p.reasons ?? [])].filter(Boolean).join(' · '), href: '#/depolama' };
+    case 'service':
+      return { title: t('alert.svcFailed', { name: p.name }), detail: p.detail ?? '', href: '#/servisler' };
+    case 'disk':
+      return { title: t('alert.diskFull', { mount: p.mount, p: fmtPct(p.percent) }), detail: p.available == null ? '' : t('alert.diskSpace', { size: fmtBytes(p.available) }), href: '#/depolama' };
+    case 'temp':
+      return { title: `${p.name}: ${num0.format(p.value)} °C`, detail: t('alert.tempHigh', { label: p.label }), href: '#/donanim' };
+    case 'gputemp':
+      return { title: `${p.name}: ${num0.format(p.value)} °C`, detail: t('alert.gpuTemp'), href: '#/ekran-karti' };
+    case 'sectors':
+      return { title: t('alert.diskSectors', { disk: p.disk }), detail: (p.increases ?? []).map((x) => `${t(`dh.c.${x.counter}`)} ${x.from} → ${x.to}`).join(', '), href: '#/depolama' };
+    case 'uptime':
+      return { title: t('alert.uptimeDown', { name: p.name }), detail: a.since ? t('alert.uptimeSince', { ago: fmtAgo(a.since) }) : '', href: '#/izleme' };
+    case 'backupFailed':
+      return { title: t('alert.backupFailed'), detail: backupErrorText(p.error), href: '#/yedekler' };
+    case 'backupStale':
+      return { title: t('alert.backupStale'), detail: t('alert.backupLast', { ago: fmtAgo(p.lastOk) }), href: '#/yedekler' };
+    case 'pressure':
+      return { title: t(`ev.psi.${p.resource}`), detail: t('ev.psiDetail', { p: fmtPct(p.value) }), href: '#/surecler' };
+    default:
+      return { title: a.kind, detail: '', href: '#/genel' };
   }
-  // Servis izleme: kesintideki hedefler.
-  for (const m of lastData?.uptimeDown ?? []) {
-    items.push({ level: 'crit', title: t('alert.uptimeDown', { name: m.name }), detail: m.since ? t('alert.uptimeSince', { ago: fmtAgo(m.since) }) : t('up.s.down'), href: '#/izleme' });
-  }
-  // GitHub yedeği açıksa: son çalışma başarısızsa ya da 2 günden uzun süredir başarılı yedek yoksa.
-  const b = lastData?.backup;
-  if (b && !b.running) {
-    // İstek sınırına takılan yedek bir sonraki çalışmada tamamlanır; yalnızca uzun sürerse uyarılır.
-    if (b.ok === false && b.error !== 'rate_limited') items.push({ level: 'warn', title: t('alert.backupFailed'), detail: backupErrorText(b.error), href: '#/yedekler' });
-    else if (b.lastOk && Date.now() - b.lastOk > 48 * 3600_000) items.push({ level: 'warn', title: t('alert.backupStale'), detail: t('alert.backupLast', { ago: fmtAgo(b.lastOk) }), href: '#/yedekler' });
-  }
+}
+
+function renderAlerts() {
+  const items = (lastData?.alerts ?? []).map((a) => ({ level: a.level, ...alertView(a) }));
   const box = $('alerts');
   box.hidden = !items.length;
   fill(
@@ -1330,6 +1336,43 @@ function renderAlerts(s) {
         h('span', { class: 'alert-go' }, t('common.details')),
       ),
     ),
+  );
+}
+
+const PRESSURE = [
+  ['cpu', 'cpu.label'],
+  ['memory', 'mem.label'],
+  ['io', 'kpi.diskPlain'],
+];
+
+function renderPressure(p) {
+  const body = $('pressure-body');
+  if (p.error) return fill(body, errorBox(p.error));
+  if (!p.supported) return fill(body, placeholder(t('psi.unsupported')));
+  const v = p.verdict;
+  fill(
+    body,
+    h(
+      'div',
+      { class: `psi-verdict ${v?.level ?? 'ok'}` },
+      icon(v ? (v.level === 'crit' ? 'crit' : 'warn') : 'ok'),
+      h('div', null, h('strong', null, t(v ? `psi.v.${v.resource}` : 'psi.v.none')), h('span', null, t(v ? `psi.d.${v.resource}` : 'psi.d.none'))),
+    ),
+    h(
+      'ul',
+      { class: 'list' },
+      PRESSURE.filter(([key]) => p.resources[key]).map(([key, label]) => {
+        const [m0, m1, m5] = p.resources[key].some;
+        return h(
+          'li',
+          null,
+          h('div', { class: 'row-head' }, h('span', { class: 'row-title' }, t(label)), h('span', { class: 'row-value' }, fmtPct(m0))),
+          meter(m0, ...p.levels[key]),
+          h('div', { class: 'row-foot' }, t('psi.avg', { m1: fmtPct(m1), m5: fmtPct(m5) })),
+        );
+      }),
+    ),
+    h('p', { class: 'muted small psi-note' }, t('psi.note')),
   );
 }
 
@@ -1572,7 +1615,8 @@ function render(data) {
   // Disk alanı kartı, disk listesi ilk kez gelince kurulur.
   if (!usageState.built && currentRoute() === 'depolama') safely(buildUsageCard);
   if (s.sensors) safely(renderSensors, s.sensors, history, capacity, s.storage);
-  safely(renderAlerts, s);
+  if (s.pressure) safely(renderPressure, s.pressure);
+  safely(renderAlerts);
   safely(renderBadges, s);
 
   const minutes = Math.round((capacity * data.intervalSeconds) / 60);
@@ -2926,7 +2970,7 @@ const HISTORY_RANGES = [
   ['30d', 'histr.range30d'],
 ];
 const historyTimeLabel = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const historyState = { range: '1d', data: null, iface: null, gpu: null };
+const historyState = { range: '1d', data: null, iface: null, gpu: null, events: null, eventsFailed: false, filter: 'all', shown: 40 };
 const historyCharts = {};
 let historyTimer = null;
 let historyBuilt = false;
@@ -2965,6 +3009,7 @@ function buildHistory() {
     historyState.range,
     (v) => {
       historyState.range = v;
+      historyState.shown = 40;
       loadHistory();
     },
   );
@@ -2973,26 +3018,42 @@ function buildHistory() {
     historyCard('temp', 'histr.temp', 'target', [['s1', t('histr.cpuTemp')], ['s2', t('histr.diskTemp')]], { format: (v) => `${num0.format(v)} °C` }),
     historyCard('net', 'histr.net', 'globe', [['s1', t('histr.rx')], ['s2', t('histr.tx')]], { format: fmtRate }),
     historyCard('io', 'histr.io', 'disk', [['s1', t('histr.read')], ['s2', t('histr.write')]], { format: fmtRate }),
+    historyCard('psi', 'histr.psi', 'clock', [['s1', t('cpu.label')], ['s2', t('mem.label')], ['s3', t('kpi.diskPlain')]], { max: 100, format: pctAxis }),
     historyCard('gpu', 'histr.gpu', 'chip', [['s1', t('histr.gpuUtil')], ['s2', t('histr.gpuMem')]], { max: 100, format: pctAxis }),
   ];
-  historyState.cards = Object.fromEntries(cards.map((c, i) => [['load', 'temp', 'net', 'io', 'gpu'][i], c]));
+  historyState.cards = Object.fromEntries(cards.map((c, i) => [['load', 'temp', 'net', 'io', 'psi', 'gpu'][i], c]));
+  const filter = segEl([['all', t('ev.all')], ['alerts', t('ev.alerts')], ['server', t('ev.server')]], historyState.filter, (v) => {
+    historyState.filter = v;
+    historyState.shown = 40;
+    renderEvents();
+  });
   fill(
     $('history-root'),
     h('div', { class: 'hist-toolbar' }, seg.el, h('span', { class: 'muted small', id: 'hist-note' })),
     h('div', { class: 'hist-grid' }, cards.map((c) => c.card)),
+    h(
+      'article',
+      { class: 'card ev-card' },
+      h('div', { class: 'card-head' }, h('h2', { class: 'card-title' }, icon('list'), h('span', null, t('ev.title'))), h('span', { class: 'card-meta', id: 'ev-meta' }), h('div', { class: 'card-tools' }, filter.el)),
+      h('div', { id: 'ev-body' }, placeholder(t('common.loading'))),
+    ),
   );
   historyBuilt = true;
 }
 
 async function loadHistory() {
   clearTimeout(historyTimer);
-  const res = await api(`/api/history?range=${historyState.range}`);
+  const range = historyState.range;
+  const [res, events] = await Promise.all([api(`/api/history?range=${range}`), api(`/api/events?range=${range}`)]);
+  if (range !== historyState.range) return;
+  historyState.events = events.ok ? events.data.events : null;
   if (res.ok) {
     historyState.data = res.data;
     renderHistory();
   } else {
     $('hist-note').textContent = t('histr.error');
   }
+  renderEvents();
   if (currentRoute() === 'gecmis') historyTimer = setTimeout(loadHistory, 60_000);
 }
 
@@ -3004,14 +3065,100 @@ function pickSelect(tools, options, current, onChange) {
   fill(tools, sel);
 }
 
+function eventView(e) {
+  if (e.type === 'alert') {
+    const v = alertView(e);
+    return { ...v, detail: e.kind === 'backupStale' ? '' : v.detail, group: 'alerts', level: e.level, icon: e.level === 'crit' ? 'crit' : 'warn' };
+  }
+  const server = { group: 'server', level: 'info', detail: '' };
+  if (e.type === 'boot') {
+    const detail = [e.downMs >= 1000 ? t('ev.bootDown', { d: fmtDuration(e.downMs / 1000) }) : null, e.kernel ? t('ev.kernel', { from: e.kernel[0], to: e.kernel[1] }) : null].filter(Boolean).join(' · ');
+    if (e.clean === false) return { ...server, level: 'crit', icon: 'power', title: t('ev.bootUnclean'), detail };
+    return { ...server, icon: 'power', title: t(e.clean ? 'ev.boot' : 'ev.bootFirst'), detail };
+  }
+  if (e.type === 'panel') return { ...server, icon: 'refresh', title: t('ev.panel'), detail: `v${e.version[0]} → v${e.version[1]}` };
+  if (e.type === 'oom') return { ...server, group: 'alerts', level: 'crit', icon: 'memory', title: t('ev.oom'), detail: t('ev.oomDetail', { n: num0.format(e.count) }), href: '#/gunlukler' };
+  if (e.type === 'packages') {
+    const counts = [['ev.upgraded', e.upgraded], ['ev.installed', e.installed], ['ev.removed', e.removed]].filter(([, n]) => n).map(([key, n]) => t(key, { n: num0.format(n) }));
+    const total = e.upgraded + e.installed + e.removed;
+    const names = e.names.slice(0, 5).join(', ');
+    return { ...server, icon: 'download', title: t(e.auto ? 'ev.packagesAuto' : 'ev.packages'), detail: `${counts.join(', ')}: ${names}${total > 5 ? '…' : ''}` };
+  }
+  if (e.type === 'action') return { ...server, level: e.ok ? 'info' : 'warn', icon: e.action === 'reboot' ? 'power' : 'download', title: historyText(e) };
+  return { ...server, icon: 'info', title: e.type };
+}
+
+const eventDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+const eventTime = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
+
+function eventRow(e) {
+  const v = eventView(e);
+  const lasted = e.type !== 'alert' ? null : e.end === null ? h('span', { class: 'tag warn' }, t('ev.ongoing')) : h('span', { class: 'muted' }, t('ev.lasted', { d: fmtDuration((e.end - e.t) / 1000) }));
+  return h(
+    'li',
+    { class: v.level },
+    h('time', { datetime: new Date(e.t).toISOString() }, eventTime.format(new Date(e.t))),
+    icon(v.icon),
+    h('div', { class: 'ev-text' }, v.href ? h('a', { href: v.href }, v.title) : h('strong', null, v.title), v.detail ? h('span', { title: v.detail }, v.detail) : null),
+    lasted ? h('div', { class: 'ev-side' }, lasted) : null,
+  );
+}
+
+function renderEvents() {
+  const body = $('ev-body');
+  if (!body) return;
+  const events = historyState.events;
+  if (!events) {
+    $('ev-meta').textContent = '';
+    return fill(body, errorBox(t('ev.error')));
+  }
+  const list = events.filter((e) => historyState.filter === 'all' || eventView(e).group === historyState.filter);
+  $('ev-meta').textContent = list.length ? t('ev.count', { n: num0.format(list.length) }) : '';
+  if (!list.length) return fill(body, placeholder(t('ev.empty')));
+  const days = new Map();
+  for (const e of list.slice(0, historyState.shown)) {
+    const day = eventDay.format(new Date(e.t));
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(e);
+  }
+  const rest = list.length - historyState.shown;
+  fill(
+    body,
+    [...days].map(([day, rows]) => h('section', { class: 'ev-day' }, h('h3', null, day), h('ul', { class: 'ev-list' }, rows.map(eventRow)))),
+    rest > 0
+      ? button(t('ev.more', { n: num0.format(rest) }), '', () => {
+          historyState.shown += 100;
+          renderEvents();
+        })
+      : null,
+  );
+}
+
+function eventMarks(times, step) {
+  if (!times.length) return [];
+  const rank = { info: 0, warn: 1, crit: 2 };
+  const marks = new Map();
+  for (const e of historyState.events ?? []) {
+    const i = Math.floor((e.t - times[0]) / step);
+    if (i < 0 || i >= times.length) continue;
+    const v = eventView(e);
+    const mark = marks.get(i) ?? { i, level: 'info', items: [] };
+    if (rank[v.level] > rank[mark.level]) mark.level = v.level;
+    mark.items.push({ level: v.level, title: v.title });
+    marks.set(i, mark);
+  }
+  return [...marks.values()];
+}
+
 function renderHistory() {
-  const { points } = historyState.data;
+  const { points, step } = historyState.data;
   const times = points.map((p) => p.t);
   const capacity = points.length;
   const cards = historyState.cards;
   const has = points.some((p) => p.cpu != null);
-  $('hist-note').textContent = has ? t('histr.note') : t('histr.empty');
-  const set = (id, series) => cards[id].chart.set({ times, capacity, series });
+  $('hist-note').textContent = has ? `${t('histr.note')} ${t('ev.chartNote')}` : t('histr.empty');
+  const marks = eventMarks(times, step);
+  const set = (id, series) => cards[id].chart.set({ times, capacity, series, marks });
   const startLabel = times.length ? historyTimeLabel.format(new Date(times[0])) : '—';
   for (const c of Object.values(cards)) c.start.textContent = startLabel;
   const summary = (values, format) => (peak(values) == null ? '' : t('histr.summary', { avg: format(avg(values)), max: format(peak(values)) }));
@@ -3054,6 +3201,15 @@ function renderHistory() {
     { name: t('histr.write'), key: 's2', color: '--series-2', values: points.map((p) => total(p, 1)) },
   ]);
   cards.io.meta.textContent = t('histr.allDisks');
+
+  const psi = (key) => points.map((p) => p[key] ?? null);
+  const psiValues = ['psiCpu', 'psiMem', 'psiIo'].map(psi);
+  cards.psi.card.hidden = psiValues.every((v) => peak(v) == null);
+  set('psi', [
+    { name: t('cpu.label'), key: 's1', color: '--series-1', values: psiValues[0] },
+    { name: t('mem.label'), key: 's2', color: '--series-2', values: psiValues[1] },
+    { name: t('kpi.diskPlain'), key: 's3', color: '--series-3', values: psiValues[2] },
+  ]);
 
   const gpuNames = Object.fromEntries((lastData?.snapshot?.gpu?.gpus ?? []).map((g) => [g.id, g.name]));
   const gpus = [...new Set(points.flatMap((p) => Object.keys(p.gpu ?? {})))];

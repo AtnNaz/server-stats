@@ -24,6 +24,8 @@ Geliştirici: [Ali Toprak Naz](https://github.com/AtnNaz) · Lisans: [PolyForm N
 - **İnternet hızı:** Ağ sayfasından tek tıkla hız testi (sunucu ile Cloudflare arasında indirme, yükleme, gecikme); isteğe bağlı 1–24 saatte bir otomatik test ve geçmiş grafiği
 - **Güncelleme önizlemesi:** Ayarlar → Güncellemeler'de bekleyen paketlerin listesi (güvenlik güncellemeleri işaretli) ve yerel modelle kısa bir özet
 - **Geçmiş:** işlemci, bellek, sıcaklık, ağ, disk ve ekran kartı değerleri dakikalık olarak 30 gün saklanır; son 24 saat, 7 gün ve 30 günlük grafikler
+- **Darboğaz:** sunucu yavaşladığında işlemcinin mi, belleğin mi, diskin mi yetişemediğini gösterir; değerler Geçmiş sayfasında da grafiğe dökülür (bkz. [Darboğaz ve olaylar](#darboğaz-ve-olaylar))
+- **Olaylar:** Geçmiş sayfasında uyarılar (ne zaman başladı, ne kadar sürdü), yeniden başlatmalar, beklenmedik kapanmalar, paket güncellemeleri ve bellek yetmediği için kapatılan süreçler zaman çizelgesinde listelenir, grafiklerde kesikli çizgiyle işaretlenir
 - **Sunucu ekranı:** sunucuya monitör bağlıysa ekranda komut satırı görünümünde bir Node Stats özeti (işlemci, bellek, diskler, servisler, uyarılar); Ayarlar'dan açılır, varsayılan kapalıdır (bkz. [Sunucu ekranı](#sunucu-ekranı))
 - **Terminal:** sunucunun komut satırı tarayıcıda (htop, nano, sudo çalışır); seçtiğiniz kullanıcıyla açılır, varsayılan kapalıdır (bkz. [Terminal](#terminal))
 - **Dosyalar:** sunucudaki klasörlerde gezinme, dosya indirme, sürükle-bırak ile yükleme (büyük dosyalar parça parça gider), yeni klasör, yeniden adlandırma ve silme; terminalle aynı kullanıcının yetkisiyle çalışır (bkz. [Dosya gezgini](#dosya-gezgini))
@@ -136,7 +138,7 @@ Ayarlar `/etc/serverhealth/config.json` dosyasındadır. Değişiklikten sonra `
 | `trustProxy` | `false` | Ters vekil (nginx) arkasındaysa `true`; kilitleme için istemci IP'si `X-Real-IP` başlığından alınır |
 | `ollama.url` | `"http://127.0.0.1:11434"` | Günlük rapor için Ollama adresi; yalnızca bu makine olabilir |
 | `reports.dir` | `"/var/lib/serverhealth/reports"` | Günlük raporların yazıldığı klasör |
-| `history.retentionDays` | `30` | Geçmiş sayfası için dakikalık ölçümlerin kaç gün saklanacağı (1–365); dosyalar `/var/lib/serverhealth-panel/history` altındadır, günde yaklaşık 0,5 MB |
+| `history.retentionDays` | `30` | Geçmiş sayfası için dakikalık ölçümlerin ve olayların kaç gün saklanacağı (1–365); dosyalar `/var/lib/serverhealth-panel/history` altındadır, günde yaklaşık 0,5 MB |
 | `terminal.idleMinutes` | `15` | Terminal bu kadar dakika tuşa basılmazsa kapanır |
 | `terminal.socket` | `"/run/serverhealth-term.sock"` | Terminal soketi (kurulum betiğiyle aynı kalmalı) |
 | `terminal.filesSocket` | `"/run/serverhealth-files.sock"` | Dosya gezgini soketi (kurulum betiğiyle aynı kalmalı) |
@@ -192,6 +194,21 @@ Sunucuda [Ollama](https://ollama.com) kuruluysa panel her gün son 24 saatin sis
 - Kayıtlar sunucudan dışarı çıkmaz: rapor servisi ağda yalnızca bu makineye bağlanabilir (`IPAddressDeny=any`) ve Ollama adresi yalnızca `127.0.0.1`/`localhost` olabilir. Parola ve token benzeri değerler maskelenir.
 - Kayıt metinleri modele talimat olarak değil veri olarak verilir; modelin hiçbir yetkisi yoktur ve çıktısı panelde düz metin olarak gösterilir. Küçük modeller yanılabilir; önemli kararlardan önce rakamlara bakın.
 - Ollama yoksa ya da yanıt vermezse rapor yine hazırlanır, yalnızca rakamlardan oluşur.
+
+## Darboğaz ve olaylar
+
+**Darboğaz** kartı Genel bakış ve Süreçler sayfalarındadır. Çekirdeğin `/proc/pressure` altında bildirdiği bekleme sürelerini (PSI) okur: yüzde, son 10 saniyenin ne kadarında en az bir işin o kaynağı beklediğini gösterir. İşlemci ve disk %20'de, bellek %5'te uyarı rengine döner. Bellek yetmediğinde disk de meşgul olduğu için ikisi birlikte yükselirse neden olarak bellek gösterilir. Ana ekranı daha önce düzenlediyseniz kartı Ayarlar → Görünüm'den ekleyin.
+
+Çekirdek 4.20 veya üstü gerekir. RHEL ve türevlerinde PSI kapalı gelebilir; açmak için çekirdek açılış parametrelerine `psi=1` ekleyip sunucuyu yeniden başlatın.
+
+**Olaylar** Geçmiş sayfasının altındadır ve tarayıcı kapalıyken de kaydedilir:
+
+- **Uyarılar:** Genel bakış'taki uyarıların başlangıcı ve süresi, ayrıca 5 dakikalık ortalamada süren darboğazlar. Birkaç saniyelik dalgalanmalar yazılmaz; uyarı ancak bir süre kesilince bitmiş sayılır. Panelin okuyamadığı bir bölümün açık uyarısı kapatılmaz.
+- **Yeniden başlatmalar:** kapalı kalma süresi ve çekirdek değişikliği. Panel düzgün kapanmadan sunucu yeniden açıldıysa (elektrik kesintisi, donma) "beklenmedik şekilde kapandı" yazar. Kapalı kalma süresi panelin dakikada bir yazdığı son kayda göre yaklaşıktır.
+- **Paketler:** Debian ve Ubuntu'da `/var/log/apt/history.log` dosyasından; otomatik güncellemeler ayrı gösterilir. Komutu çalıştıran kullanıcı kaydedilmez. Diğer dağıtımlarda yalnızca panelden başlatılan güncellemeler görünür.
+- **Bellek yetersizliği:** çekirdeğin bellek açmak için kapattığı süreçlerin sayısı (`/proc/vmstat`).
+
+Olaylar `/var/lib/serverhealth-panel/events` klasöründe `history.retentionDays` kadar (varsayılan 30 gün), en çok 2000 kayıt olarak saklanır. JSON olarak `/api/events?range=1d` adresinden alınabilir (`1d`, `7d`, `30d`).
 
 ## Terminal
 

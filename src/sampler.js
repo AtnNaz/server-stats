@@ -7,6 +7,7 @@ import { createDockerCollector } from './collectors/docker.js';
 import { createGpuCollector } from './collectors/gpu.js';
 import { createStorageCollector } from './collectors/storage.js';
 import { createSensorCollector } from './collectors/sensors.js';
+import { createPressureCollector } from './collectors/pressure.js';
 import { globMatcher } from './collectors/network.js';
 import { withTimeout } from './util.js';
 
@@ -44,6 +45,7 @@ export function createSampler(config, { onSample } = {}) {
       hidden: config.disks.hide.length ? globMatcher(config.disks.hide) : null,
     }),
     sensors: createSensorCollector(),
+    pressure: createPressureCollector(),
     processes: createProcessCollector(config.processes),
     services: createServiceCollector(config.services),
     ...(config.docker.enabled && { docker: createDockerCollector(config.docker) }),

@@ -18,6 +18,7 @@
   --accent-soft: #cde2fb;
   --series-1: #2a78d6;
   --series-2: #eb6834;
+  --series-3: #1baf7a;
   --good: #0ca30c;
   --warning: #fab219;
   --serious: #ec835a;
@@ -50,6 +51,7 @@
     --accent-soft: #184f95;
     --series-1: #3987e5;
     --series-2: #d95926;
+    --series-3: #199e70;
     --good-ink: #0ca30c;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
@@ -74,6 +76,7 @@
   --accent-soft: #184f95;
   --series-1: #3987e5;
   --series-2: #d95926;
+  --series-3: #199e70;
   --good-ink: #0ca30c;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
@@ -420,7 +423,6 @@ body[data-route="dosyalar"] [data-pages]:not([data-pages~="dosyalar"]) { display
 
 /* Bölüme özel genişlikler */
 body[data-route="depolama"] #disk-card,
-body[data-route="surecler"] #load-card,
 body[data-route="genel"] #svc-card { grid-column: 1 / -1; }
 body[data-route="depolama"] #disk-card .list,
 body[data-route="genel"] #svc-card .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 10px; }
@@ -568,6 +570,7 @@ body[data-route="depolama"] #disk-card .list > li.disk-total { grid-column: 1 / 
 .key { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
 .key.s1 { background: var(--series-1); }
 .key.s2 { background: var(--series-2); }
+.key.s3 { background: var(--series-3); }
 
 .tooltip {
   position: fixed;
@@ -586,6 +589,9 @@ body[data-route="depolama"] #disk-card .list > li.disk-total { grid-column: 1 / 
 .tooltip .tt-row + .tt-row { margin-top: 3px; }
 .tooltip strong { font-size: 13px; font-variant-numeric: tabular-nums; }
 .tooltip .tt-name { color: var(--muted); }
+.tooltip .tt-event { max-width: 260px; margin-top: 6px; padding-left: 8px; border-left: 3px solid var(--axis); }
+.tooltip .tt-event.warn { border-color: var(--warning); }
+.tooltip .tt-event.crit { border-color: var(--critical); }
 
 .cores { display: flex; gap: 3px; height: 30px; margin-top: 14px; }
 .core { position: relative; flex: 1; max-width: 26px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
@@ -1311,3 +1317,30 @@ video.viewer-media { width: min(100%, 1400px); background: #000; }
   .viewer-nav { top: auto; bottom: 18px; transform: none; }
   .viewer-download span { display: none; }
 }
+
+.psi-verdict { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; padding: 11px 12px; border-radius: 11px; background: color-mix(in srgb, var(--good) 9%, var(--surface)); }
+.psi-verdict svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--good); }
+.psi-verdict div { display: grid; gap: 2px; min-width: 0; }
+.psi-verdict span { color: var(--ink-2); font-size: 12.5px; }
+.psi-verdict.warn { background: color-mix(in srgb, var(--warning) 12%, var(--surface)); }
+.psi-verdict.warn svg { color: #b07800; }
+.psi-verdict.crit { background: color-mix(in srgb, var(--critical) 9%, var(--surface)); }
+.psi-verdict.crit svg { color: var(--critical); }
+.psi-note { margin: 10px 0 0; }
+.ev-card { margin-top: 14px; }
+.ev-day + .ev-day { margin-top: 16px; }
+.ev-day h3 { margin: 0 0 4px; color: var(--muted); font-size: 12.5px; font-weight: 550; }
+.ev-list { margin: 0; padding: 0; list-style: none; }
+.ev-list li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; font-size: 13px; }
+.ev-list li + li { border-top: 1px solid var(--border); }
+.ev-list time { flex: none; min-width: 42px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ev-list svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
+.ev-list .warn > svg { color: #b07800; }
+.ev-list .crit > svg { color: var(--critical); }
+.ev-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.ev-text a { color: inherit; font-weight: 600; text-decoration: none; }
+.ev-text a:hover { text-decoration: underline; }
+.ev-text span { overflow-wrap: anywhere; color: var(--muted); font-size: 12.5px; }
+.ev-side { flex: none; font-size: 12.5px; white-space: nowrap; }
+#ev-body .btn { margin-top: 12px; }
+@media (min-width: 961px) { body[data-route="genel"] .grid:has(#pressure-card[data-pages~="genel"]) #svc-card { grid-column: span 2; } }

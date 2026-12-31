@@ -12,7 +12,7 @@ export const RANGES = {
   '30d': { span: 30 * DAY, step: 2 * 60 * MINUTE },
 };
 
-const SCALARS = ['cpu', 'mem', 'swap', 'load', 'cpuTemp', 'diskTemp'];
+const SCALARS = ['cpu', 'mem', 'swap', 'load', 'cpuTemp', 'diskTemp', 'psiCpu', 'psiMem', 'psiIo'];
 const MAPS = ['net', 'io', 'gpu'];
 
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -28,6 +28,9 @@ export function sampleOf(s) {
     load: s.system?.cpu?.load?.[0] ?? null,
     cpuTemp: s.sensors?.cpu?.package ?? null,
     diskTemp: disks.length ? Math.max(...disks) : null,
+    psiCpu: s.pressure?.resources?.cpu?.some?.[0] ?? null,
+    psiMem: s.pressure?.resources?.memory?.some?.[0] ?? null,
+    psiIo: s.pressure?.resources?.io?.some?.[0] ?? null,
     net: Object.fromEntries((s.network?.interfaces ?? []).map((i) => [i.name, [i.rxRate, i.txRate]])),
     io: Object.fromEntries((s.storage?.devices ?? []).map((d) => [d.name, [d.readRate, d.writeRate]])),
     gpu: Object.fromEntries((s.gpu?.gpus ?? []).map((g) => [g.id, [g.utilization, g.memoryPercent, g.temperature, g.powerDraw]])),
