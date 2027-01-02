@@ -1,8 +1,120 @@
-# Node Stats
+<div align="center">
 
-Linux sunucunuzun anlık durumunu tarayıcıda gösteren, şifre korumalı küçük bir web paneli.
+<img src="docs/images/banner.svg" alt="Node Stats: Linux sunucunuzun nabzı tek ekranda" width="100%">
 
-Geliştirici: [Ali Toprak Naz](https://github.com/AtnNaz) · Lisans: [PolyForm Noncommercial 1.0.0](LICENSE) (kişisel kullanım serbest, ticari kullanım izne tabi; bkz. [Lisans](#lisans))
+<br>
+
+<a href="https://github.com/AtnNaz/server-stats/releases/latest"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/AtnNaz/server-stats?style=for-the-badge&label=s%C3%BCr%C3%BCm&color=2563eb"></a>
+<img alt="Node.js 18.15+" src="https://img.shields.io/badge/Node.js-18.15%2B-3c873a?style=for-the-badge&logo=nodedotjs&logoColor=white">
+<img alt="npm bağımlılığı 0" src="https://img.shields.io/badge/npm%20bağımlılığı-0-0f8080?style=for-the-badge">
+<img alt="platform Linux · systemd" src="https://img.shields.io/badge/platform-Linux%20·%20systemd-0b1020?style=for-the-badge&logo=linux&logoColor=white">
+<a href="LICENSE"><img alt="lisans PolyForm NC" src="https://img.shields.io/badge/lisans-PolyForm%20NC-7448d6?style=for-the-badge"></a>
+
+**Sunucunuzu izleyin, sorunu erken görün, tarayıcıdan müdahale edin.**<br>
+Birkaç dakikada kurulan, şifre korumalı, hiçbir npm paketi istemeyen Linux sunucu paneli.
+
+[Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [Ekran görüntüleri](#ekran-görüntüleri) · [Nasıl çalışır](#nasıl-çalışır) · [Kurulum](#kurulum) · [Yapılandırma](#yapılandırma) · [Güvenlik](#güvenlik-notları)
+
+<br>
+
+<img src="docs/images/genel-bakis.webp" alt="Genel bakış sayfası: işlemci, bellek, disk ve ağ özetleri, canlı grafik, servisler ve darboğaz kartı" width="100%">
+
+</div>
+
+*A self-hosted, password-protected dashboard for Linux servers: live metrics, SMART disk health, Docker, logs, security overview, web terminal, file manager and a local AI assistant via Ollama. Zero npm dependencies. UI in Turkish, English, German, Spanish, French and Russian.*
+
+## Hızlı başlangıç
+
+```bash
+git clone https://github.com/AtnNaz/server-stats.git ~/server-stats
+```
+
+```bash
+sudo ~/server-stats/deploy/install.sh
+```
+
+Betiğin yazdığı adresi tarayıcıda açın; sihirbaz dili, yönetici hesabını ve izlenecek servisleri sorar. Ayrıntılar: [Kurulum](#kurulum).
+
+## Neden Node Stats?
+
+<table>
+<tr><td align="center">🪶</td><td><b>Hafif kurulum.</b> Veritabanı, ajan ya da npm paketi yok; yalnızca Node.js. Disklerinizi, sensörlerinizi ve ekran kartınızı kendisi tanır.</td></tr>
+<tr><td align="center">🔒</td><td><b>Yetkisiz çalışır.</b> Panel root değildir; root isteyen işler dar yetkili, ayrı yardımcılara bırakılır.</td></tr>
+<tr><td align="center">🏠</td><td><b>Veriniz sizde kalır.</b> Takip ve analitik yok. Yapay zekâ da kendi sunucunuzdaki Ollama'da çalışır.</td></tr>
+<tr><td align="center">🧭</td><td><b>Yalnızca grafik değil.</b> Neyin yavaşlattığını, ne zaman ne olduğunu ve hangi diskin yorulduğunu söyler.</td></tr>
+</table>
+
+## Özellikler
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 📊 İzleme
+- İşlemci, bellek, disk, ağ, sıcaklık, fan
+- NVIDIA, AMD ve Intel ekran kartları
+- 30 günlük geçmiş ve olay çizelgesi
+- **Darboğaz:** işlemci mi, bellek mi, disk mi yetişemiyor?
+- Web adresi ve port izleme, kesinti kaydı
+
+</td>
+<td width="50%" valign="top">
+
+### 💽 Depolama
+- SMART sağlığı ve 13 aylık disk geçmişi
+- Bozuk sektör artınca uyarı
+- SSD aşınması ve kalan ömür tahmini
+- Klasörlerin kapladığı yer, kutu haritasıyla
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛠️ Yönetim
+- Docker konteynerleri: başlat, durdur, güncelleme işareti
+- Tarayıcıda terminal ve dosya gezgini
+- Sistem, servis ve konteyner günlükleri
+- Güncellemeler ve planlı yeniden başlatma
+
+</td>
+<td valign="top">
+
+### 🛡️ Güvenlik ve yedek
+- Açık portlar ve kimin dinlediği
+- SSH ayarları, başarısız girişler, öneriler
+- GitHub repolarının günlük yedeği
+- Oturum, kilitleme ve HTTPS desteği
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ✨ Yerel yapay zekâ
+- Sunucunuzun durumunu bilen sohbet
+- Onayınızla komut çalıştırma
+- Her gün hazırlanan sunucu raporu, PDF
+- Model indirme, silme ve hız testi
+
+</td>
+<td valign="top">
+
+### 🎨 Size göre
+- Açık ve koyu tema, altı palet, vurgu rengi
+- Düzenlenebilir ana ekran
+- Altı dil
+- Telefona ve bilgisayara uygulama olarak yüklenir
+- Sunucuya bağlı monitör için özet ekranı
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>Bütün özellikler, ayrıntılarıyla</b></summary>
+
+<br>
 
 - **Sistem:** hostname, işletim sistemi, çekirdek, açık kalma süresi, CPU (toplam ve çekirdek başına), yük ortalaması, RAM/swap, disk doluluğu
 - **Ağ:** arayüzler ve IP adresleri, anlık gelen/giden trafik, dinlenen TCP/UDP portlar
@@ -36,6 +148,35 @@ Geliştirici: [Ali Toprak Naz](https://github.com/AtnNaz) · Lisans: [PolyForm N
 Panel sol menüden bölümlere ayrılır (Genel bakış, Geçmiş, Ekran kartı, Depolama, Ağ, İzleme, Süreçler, Servisler, Konteynerler, Günlükler, Güvenlik, Yedekler, Terminal, Yapay zekâ, Raporlar); menüdeki rozetler sorunlu bölümleri işaret eder. Birkaç saniyede bir kendini günceller; canlı grafikler son 10 dakikayı, Geçmiş sayfası son 30 günü gösterir. Giriş ekranından oturum açılır; aynı veriler `/api/stats` adresinden JSON olarak da alınabilir (bkz. [API](#api)).
 
 Hiçbir npm paketine ihtiyaç duymaz; yalnızca Node.js'in kendi modüllerini kullanır (terminal ekranı için [xterm.js](https://xtermjs.org) dosyaları `public/vendor` içinde gelir, MIT lisanslı) ve bilgileri doğrudan `/proc`, `/sys` ve `systemctl` üzerinden okur. Kendiliğinden yapılan tek dış bağlantı, iki günde bir GitHub'dan son sürüm numarasını sormaktır; bu istekte sunucuya dair hiçbir bilgi gönderilmez ve `"updateCheck": false` ile kapatılabilir. İnternet hız testi yalnızca siz başlattığınızda ya da Ağ sayfasında otomatik testi açtığınızda Cloudflare'in hız testi sunucusuna (`speed.cloudflare.com`) bağlanır.
+
+</details>
+
+## Ekran görüntüleri
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/gecmis-olaylar.webp" alt="Geçmiş sayfası: darboğaz grafiği ve olay çizelgesi"><br><div align="center"><b>Geçmiş ve olaylar</b></div></td>
+<td width="50%"><img src="docs/images/depolama.webp" alt="Depolama sayfası: disk etkinliği ve SMART kartları"><br><div align="center"><b>Depolama ve disk sağlığı</b></div></td>
+</tr>
+<tr>
+<td><img src="docs/images/ekran-karti.webp" alt="Ekran kartı sayfası: kullanım, VRAM, sıcaklık ve süreçler"><br><div align="center"><b>Ekran kartı</b></div></td>
+<td><img src="docs/images/konteynerler.webp" alt="Konteynerler sayfası: projelere göre gruplanmış Docker konteynerleri"><br><div align="center"><b>Konteynerler</b></div></td>
+</tr>
+</table>
+
+<div align="center"><sub>Görüntülerdeki sunucu ve değerler örnektir.</sub></div>
+
+## Nasıl çalışır
+
+```mermaid
+flowchart LR
+  B["Tarayıcı<br>telefon · bilgisayar"] -->|"şifreyle giriş"| P["Node Stats paneli<br>yetkisiz kullanıcı"]
+  P -->|okur| K["/proc · /sys · systemctl"]
+  P -->|"durum ve geçmiş"| D[("Yerel dosyalar")]
+  P <-->|yerel| O["Ollama<br>isteğe bağlı"]
+  P -->|"doğrulanan istekler"| Y["Dar yetkili root yardımcıları<br>SMART · Docker · günlükler · güncelleme"]
+  P -->|"istenirse"| T["Terminal ve dosyalar<br>seçtiğiniz kullanıcıyla"]
+```
 
 ## Gereksinimler
 
@@ -406,3 +547,13 @@ Bu proje [PolyForm Noncommercial License 1.0.0](LICENSE) ile lisanslanmıştır.
 - **İzin gerekir:** şirket içinde, ücretli bir hizmette ya da satılan bir ürünün parçası olarak kullanım gibi her türlü ticari kullanım. Ticari lisans için [GitHub üzerinden](https://github.com/AtnNaz) Ali Toprak Naz ile iletişime geçin.
 
 Free for personal and noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use requires prior written permission from the author, Ali Toprak Naz.
+
+<div align="center">
+<br>
+
+**[Ali Toprak Naz](https://github.com/AtnNaz)** tarafından geliştirildi.<br>
+Haberlerinizi de kendi sunucunuzda toplamak isterseniz: **[Newsroom](https://github.com/AtnNaz/newsroom)**
+
+[Başa dön ↑](#hızlı-başlangıç)
+
+</div>
